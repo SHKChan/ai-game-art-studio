@@ -21,8 +21,13 @@ THEMES = {
                    "accent": ["#2a4a8a", "#4a8ae8", "#a8d4ff"], "bw": 4, "tex": "blocks"},
     "parchment": {"border": ["#4a2a14", "#7a4a26", "#a8723e", "#d8a868"], "fill": ["#f2dcac", "#e2c48a", "#c8a46a"],
                   "accent": ["#5a0e14", "#a8202a", "#e85a4a"], "bw": 3, "tex": "paper"},
+    "dark_gold": {"border": ["#5e3b1e", "#9c6a32", "#e2b254", "#ffe49e"], "fill": ["#2b2235", "#1f1828", "#14101c"],
+                  "accent": ["#7a1e24", "#c83b36", "#ff9e52"], "bw": 3, "tex": "none"},
+    "dark_ember": {"border": ["#6a3414", "#b57428", "#f2be54", "#fff0b2"], "fill": ["#6a2320", "#491618", "#2b0c10"],
+                   "accent": ["#8a2810", "#f29f3d", "#ffe48f"], "bw": 3, "tex": "none"},
 }
-TEXT = {"classic_blue": "#ffffff", "wood_gold": "#fff0c8", "stone_iron": "#e8ecf4", "parchment": "#3a2414"}
+TEXT = {"classic_blue": "#ffffff", "wood_gold": "#fff0c8", "stone_iron": "#e8ecf4", "parchment": "#3a2414",
+        "dark_gold": "#f1e3c0", "dark_ember": "#fff3c4"}
 
 
 def slice_margin(theme: str) -> int:
@@ -144,11 +149,11 @@ def frame(theme: str, w: int, h: int, *, bw=None, fill=True, tone=0.0, radius=No
 
 def corner_ornaments(g, theme, w, h, bw):
     T = THEMES[theme]
-    ad, am, al = T["accent"] if theme != "wood_gold" else (T["border"][0], T["border"][2], T["border"][3])
+    ad, am, al = T["accent"] if theme not in ("wood_gold", "dark_gold", "dark_ember") else (T["border"][0], T["border"][2], T["border"][3])
     if theme == "classic_blue":
         ad, am, al = T["accent"]
     for (cx, cy, sx, sy) in ((0, 0, 1, 1), (w - 1, 0, -1, 1), (0, h - 1, 1, -1), (w - 1, h - 1, -1, -1)):
-        if theme in ("wood_gold", "classic_blue"):                  # L-shaped metal corner brackets
+        if theme in ("wood_gold", "classic_blue", "dark_gold", "dark_ember"):  # L-shaped metal corner brackets
             L = bw + 4
             for i in range(L):
                 for j in range(2):

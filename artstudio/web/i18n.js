@@ -239,7 +239,7 @@ const ZH = {
   "JRPG UI frame: portrait frame, item slot or skill slot in 4 themes; slots = normal / selected / locked.": '日式 RPG 界面框：头像框、物品格或技能格，4 种主题；格子 = 普通 / 选中 / 锁定。',
   "JRPG menu icon (32/48/64 px): bag, equipment, skills, map, quest, shop, settings, save, gold, gem, cursor … colour or white.": '日式 RPG 菜单图标（32/48/64 像素）：背包、装备、技能、地图、任务、商店、设置、存档、金币、宝石、光标……彩色或白色。',
   'UI': '界面', 'grade': '品级', 'minor': '小', 'normal': '中', 'greater': '大', 'theme': '主题', 'classic_blue': '经典蓝窗', 'wood_gold': '木框金边',
-  'stone_iron': '石材铁框', 'parchment': '羊皮纸', 'width': '宽度', 'height': '高度', 'shape': '形状', 'rect': '长条', 'square': '方形', 'round': '圆形',
+  'stone_iron': '石材铁框', 'parchment': '羊皮纸', 'dark_gold': '暗紫金框', 'dark_ember': '暗红余烬', 'width': '宽度', 'height': '高度', 'shape': '形状', 'rect': '长条', 'square': '方形', 'round': '圆形',
   'fill': '填充', 'part': '部件', 'bar': '整条', 'hp': 'HP', 'mp': 'MP', 'exp': 'EXP', 'stamina': '体力', 'atb': 'ATB',
   'window': '窗口', 'dialog': '对话框', 'tooltip': '提示框', 'title': '标题横幅', 'tab': '分页标签', 'portrait': '头像框', 'slot': '物品格', 'skill_slot': '技能格',
   'style': '样式', 'mono': '白色', 'bag': '背包', 'equipment': '装备', 'skills': '技能', 'map': '地图', 'quest': '任务', 'shop': '商店',

@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 ## [Unreleased]
 
 ### Added
+- **Dark-fantasy UI themes** (`artstudio/procedural/_ui.py`, `artstudio/web/i18n.js`): added `dark_gold` and
+  `dark_ember` themes (deep slate-purple / ember-crimson fills with bronze-gold bevelled frames and L-corner brackets)
+  across `ui_panel`, `ui_button`, `ui_bar`, and `ui_frame`.
 - **Character kit & JRPG skill/status icon additions** (`artstudio/charkit/`, `artstudio/procedural/`):
   - `charkit/equip.py`, `charkit/skeleton.py`, `charkit/presets.py`: added `plume` helmet crest for `knight`, optional
     metallic rim/emblem support on `shield()` (`("steel", "crimson", "gold")`), and grey robe colourway for

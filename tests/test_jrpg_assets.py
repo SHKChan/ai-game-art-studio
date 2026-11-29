@@ -120,7 +120,7 @@ class JrpgAssetTests(unittest.TestCase):
                 self.assertGreaterEqual(len(set(masks)), len(vals) - 1, f"{b}/{k}: {axis} should change the shape")
 
     def test_ui_kit(self):
-        for theme in ("classic_blue", "wood_gold", "stone_iron", "parchment"):
+        for theme in ("classic_blue", "wood_gold", "stone_iron", "parchment", "dark_gold", "dark_ember"):
             for kind in BUILDERS["ui_panel"].PARAMS["kind"]["enum"]:
                 r = self.s.forge_preview("ui_panel", {"kind": kind, "theme": theme, "width": 96, "height": 48})
                 self.assertEqual(r["size"], [96, 48], (kind, theme))
