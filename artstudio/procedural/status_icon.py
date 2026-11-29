@@ -41,6 +41,7 @@ KINDS = {
     "curse": ("skull", "dark", "#ece4f4", "#ece4f4", 0), "silence": ("mute", "white", "#f8f8fc", "#d83a3a", 0),
     "blind": ("eye", "black", "#e8e8f0", "#ff5a5a", 0), "stun": ("stars", "topaz", "#fff6c0", "#fff6c0", 0),
     "regen": ("heart_plus", "green", "#ffffff", "#ff5a6a", 0), "charm": ("heart", "purple", "#ffffff", "#ff7ac8", 0),
+    "bleed": ("drop", "red", "#ff9aa2", "#d82636", 0),
 }
 PARAMS = {"status": {"type": "string", "default": "atk_up", "enum": list(KINDS)}}
 

@@ -322,16 +322,16 @@ def rise(frames_idle, colour):
 
 
 # ------------------------------------------------------------------ shield
-def shield(hand, dirn, rim="grey", wood="brown"):
-    """Small round buckler on the off (left) hand: iron rim, wooden boards, iron boss, a rust spot. Its face points
+def shield(hand, dirn, rim="grey", wood="brown", emblem=None):
+    """Small round buckler on the off (left) hand: metallic rim, painted/wooden body, boss or emblem. Its face points
     outwards from the forearm, so it is seen face-on from the front and when the arm is the near side (facing left);
     facing right it hangs behind the body and peeks out in front; from the back we see the boards' back and the strap."""
     img = Image.new("RGBA", (64, 64))
     p = img.load()
-    R, W = [doll.hx(c) for c in doll.RAMPS[rim]], [doll.hx(c) for c in doll.RAMPS[wood]]
+    R, W = [doll.hx(c) for c in equip.RAMPS[rim]], [doll.hx(c) for c in equip.RAMPS[wood]]
     OUTL = doll.hx("#1a1410")
     cx, cy = hand[0] + {"side_right": 2, "side_left": 0}.get(dirn, 0), hand[1] - 1
-    r = 4.4
+    r = 4.6 if emblem else 4.4
     pts = {(x, y) for y in range(cy - 5, cy + 6) for x in range(cx - 5, cx + 6)
            if (x + .5 - cx - .5) ** 2 + (y + .5 - cy - .5) ** 2 <= r * r}
     for (x, y) in pts:
@@ -340,19 +340,27 @@ def shield(hand, dirn, rim="grey", wood="brown"):
         d = math.hypot(x - cx, y - cy)
         if any((x + a, y + b) not in pts for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))):
             p[x, y] = OUTL
-        elif d > r - 1.4:                                            # thin iron band round the wooden edge
+        elif d > r - 1.4:                                            # thin metal rim round the shield edge
             p[x, y] = R[4] if (x - cx) + (y - cy) < 0 else R[2]
         elif dirn == "back":
             p[x, y] = W[2] if (y - cy) % 2 else W[1]                 # back of the boards
+        elif emblem:
+            p[x, y] = W[3] if (x - cx) + (y - cy) < 0 else W[2]
         else:
             p[x, y] = W[3] if (x - cx) % 3 else W[2]                 # boards (plank seams)
     if 1 <= cx < 63 and 1 <= cy < 63:
         if dirn == "back":
             for x in range(cx - 1, cx + 2):
-                p[x, cy] = doll.hx(doll.RAMPS["leather"][1]) if "leather" in doll.RAMPS else W[0]   # strap
+                p[x, cy] = doll.hx(equip.RAMPS["leather"][1]) if "leather" in equip.RAMPS else W[0]   # strap
+        elif emblem:
+            E = [doll.hx(c) for c in equip.RAMPS[emblem]]
+            for ex, ey, tone in ((cx, cy, 5), (cx - 1, cy, 4), (cx + 1, cy, 3), (cx, cy - 1, 4), (cx, cy + 1, 3)):
+                if (ex, ey) in pts and 1 <= ex < 63 and 1 <= ey < 63 and p[ex, ey] != OUTL:
+                    p[ex, ey] = E[tone]
         else:
             p[cx, cy] = R[5]; p[cx - 1, cy] = R[3]; p[cx, cy + 1] = R[2]   # iron boss
-    q = (cx + 2, cy + 1)
-    if q in pts and p[q] != OUTL and 1 <= q[0] < 63 and 1 <= q[1] < 63:
-        p[q] = doll.hx(doll.RAMPS["rust"][3])                        # rust spot on the rim
+    if not emblem:
+        q = (cx + 2, cy + 1)
+        if q in pts and p[q] != OUTL and 1 <= q[0] < 63 and 1 <= q[1] < 63:
+            p[q] = doll.hx(equip.RAMPS["rust"][3])                    # rust spot on the rim
     return img

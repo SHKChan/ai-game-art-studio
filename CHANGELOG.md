@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 ## [Unreleased]
 
 ### Added
+- **Character kit & JRPG skill/status icon additions** (`artstudio/charkit/`, `artstudio/procedural/`):
+  - `charkit/equip.py`, `charkit/skeleton.py`, `charkit/presets.py`: added `plume` helmet crest for `knight`, optional
+    metallic rim/emblem support on `shield()` (`("steel", "crimson", "gold")`), and grey robe colourway for
+    `necromancer`; updated `tests/test_character_kit.py`.
+  - `procedural/skill_icon.py`, `procedural/status_icon.py`: added `framed` toggle and 14 RPG class skill badges
+    (`whirlwind`, `rend`, `shield_stance`, `war_cry`, `quick_shot`, `arrow_volley`, `piercing_arrow`, `arcane_bolt`,
+    `fireball`, `detonate`, `soul_bolt`, `corpse_blast`, `skeleton_summon`, `bone_shield`), plus `bleed` status badge.
 - **Customizable `assets_local` directory** (`artstudio/config.py`, `Studio`, CLI, Web UI): configure a custom folder
   for `packs/`, `craftpix-base/`, and `character_pack/` (including cloud-synced offline-access folders such as Google
   Drive for Desktop) via `studio.config.json` (`"assets_local"`), `ARTSTUDIO_ASSETS_LOCAL`, `--assets-local`,

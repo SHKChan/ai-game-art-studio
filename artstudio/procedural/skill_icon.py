@@ -18,6 +18,10 @@ SKILLS = {  # skill → default element
     "gale": "wind", "ice_field": "ice", "holy_judgment": "holy", "revive": "holy", "dark_vortex": "dark",
     "curse": "dark", "life_drain": "blood", "heal": "nature", "barrier": "arcane", "haste": "wind",
     "slash": "physical", "thunder": "lightning", "poison": "poison",
+    "whirlwind": "physical", "rend": "blood", "shield_stance": "holy", "war_cry": "fire",
+    "quick_shot": "wind", "arrow_volley": "wind", "piercing_arrow": "arcane",
+    "arcane_bolt": "arcane", "fireball": "fire", "detonate": "fire",
+    "soul_bolt": "dark", "corpse_blast": "poison", "skeleton_summon": "dark", "bone_shield": "earth",
 }
 ELEMENTS = {  # border dark, border light, bg dark, bg mid, bg glow
     "fire": ["#5a140c", "#ff8a3a", "#2a0a08", "#6a1a10", "#b8401a"],
@@ -36,7 +40,8 @@ ELEMENTS = {  # border dark, border light, bg dark, bg mid, bg glow
 }
 PARAMS = {"skill": {"type": "string", "default": "lava_burn", "enum": list(SKILLS)},
           "element": {"type": "string", "default": "auto", "enum": ["auto"] + list(ELEMENTS)},
-          "size": {"type": "int", "default": 48, "enum": SIZES}}
+          "size": {"type": "int", "default": 48, "enum": SIZES},
+          "framed": {"type": "bool", "default": True}}
 
 
 def _frame(element: str, n: int = 32):
@@ -111,7 +116,7 @@ def _swirl(x, y, cx, cy, R, arms, twist, base, arm, eye, eye_r=2.4):
     return arm if v > 0.55 else base
 
 
-def build(skill: str = "lava_burn", element: str = "auto", size: int = 48, **_):
+def build(skill: str = "lava_burn", element: str = "auto", size: int = 48, framed: bool = True, **_):
     if skill not in SKILLS:
         raise ValueError(f"skill must be one of {list(SKILLS)}")
     el = SKILLS[skill] if element == "auto" else element
@@ -279,15 +284,139 @@ def build(skill: str = "lava_burn", element: str = "auto", size: int = 48, **_):
         ic.part("hole", "black")
         ic.ellipse(14.2, 17, 1.3, 1.4, "hole"); ic.ellipse(17.8, 17, 1.3, 1.4, "hole")
         ic.dot(12, 13, "#e8ffc0"); ic.dot(23, 7, "#e8ffc0")
+    elif skill == "whirlwind":
+        ic.part("spin", "steel")
+        for start_deg in (20, 200):
+            prev = None
+            for i in range(18):
+                u = i / 17
+                a = math.radians(start_deg + 145 * u)
+                p = (16 + math.cos(a) * (10.5 - u * 1.5), 16 + math.sin(a) * (10.5 - u * 1.5))
+                if prev:
+                    w = 1.0 + 3.4 * math.sin(math.pi * u)
+                    ic.bar(*prev, *p, w, w, "spin")
+                prev = p
+        ic.part("core", "fire")
+        ic.ellipse(16, 16, 2.8, 2.8, "core")
+        ic.dot(16, 16, "#fff6c0")
+    elif skill == "rend":
+        ic.part("slash", "steel")
+        ic.bar(6, 24, 25, 6, 3.6, 1.2, "slash")
+        ic.part("blood", "ruby")
+        ic.bar(8, 25, 25, 9, 2.4, 0.9, "blood")
+        ic.ellipse(10, 12, 1.8, 2.2, "blood"); ic.ellipse(22, 22, 2.0, 2.4, "blood")
+        ic.dot(23, 8, W); ic.dot(22, 21, "#ffb4b8")
+    elif skill == "shield_stance":
+        ic.part("rim", "gold")
+        ic.poly([(8, 6), (24, 6), (24, 17), (16, 26), (8, 17)], "rim")
+        ic.part("plate", "steel")
+        ic.poly([(10.5, 8.5), (21.5, 8.5), (21.5, 16.5), (16, 23.2), (10.5, 16.5)], "plate")
+        ic.part("cross", "gold")
+        ic.rect(15, 10, 17, 20, "cross"); ic.rect(12, 13, 20, 15, "cross")
+        ic.dot(13, 10, W)
+    elif skill == "war_cry":
+        ic.part("horn", "gold")
+        ic.poly([(6, 23), (14, 15), (18, 9), (20, 17), (10, 24)], "horn")
+        ic.part("wave", "fire")
+        for r in (6.5, 10.5):
+            prev = None
+            for i in range(12):
+                a = math.radians(-55 + 90 * (i / 11))
+                p = (15 + math.cos(a) * r, 15 + math.sin(a) * r)
+                if prev:
+                    ic.bar(*prev, *p, 1.8, 1.8, "wave")
+                prev = p
+        ic.dot(24, 11, "#fff2a0"); ic.dot(25, 16, "#fff2a0")
+    elif skill == "quick_shot":
+        ic.part("shaft", "wood")
+        ic.bar(7, 24, 22, 9, 1.8, 1.8, "shaft")
+        ic.part("head", "steel")
+        ic.poly([(26, 6), (19, 8), (24, 13)], "head")
+        ic.part("fletch", "green")
+        ic.poly([(6, 25), (10, 21), (10, 25)], "fletch"); ic.poly([(7, 21), (11, 21), (7, 25)], "fletch")
+        ic.dot(24, 7, W); ic.dot(11, 13, "#b8ffe4"); ic.dot(17, 21, "#b8ffe4")
+    elif skill == "arrow_volley":
+        ic.part("shaft", "wood"); ic.part("head", "steel"); ic.part("fletch", "green")
+        for ox, oy in ((-5, 4), (0, -1), (5, -5)):
+            x0, y0, x1, y1 = 10 + ox, 11 + oy, 20 + ox, 21 + oy
+            ic.bar(x0, y0, x1, y1, 1.5, 1.5, "shaft")
+            ic.poly([(x1 + 3, y1 + 3), (x1 - 2, y1 + 2), (x1 + 2, y1 - 2)], "head")
+            ic.poly([(x0 - 2, y0 - 2), (x0 + 1, y0 - 2), (x0 - 2, y0 + 1)], "fletch")
+        ic.dot(20, 20, W)
+    elif skill == "piercing_arrow":
+        ic.part("ring", "sapphire")
+        ic.ellipse(14, 18, 3.2, 6.2, "ring"); ic.ellipse(14, 18, 1.5, 3.5, None)
+        ic.part("shaft", "mithril")
+        ic.bar(6, 23, 22, 10, 2.2, 2.2, "shaft")
+        ic.part("tip", "diamond")
+        ic.poly([(27, 6), (18, 9), (23, 15)], "tip")
+        ic.dot(25, 7, W); ic.dot(13, 13, "#b4e0ff")
+    elif skill == "arcane_bolt":
+        ic.part("tail", "sapphire")
+        ic.poly([(7, 24), (15, 12), (20, 17)], "tail")
+        ic.part("orb", "mithril")
+        ic.ellipse(19, 12, 6.0, 6.0, "orb")
+        ic.dot(17, 10, W); ic.dot(10, 12, "#b4e0ff"); ic.dot(23, 21, "#b4e0ff")
+    elif skill == "fireball":
+        _fire_parts(ic)
+        ic.part("core", ["#ffd050", "#fff4a8", "#ffffff", W], flat=True)
+        ic.poly([(26, 7), (15, 11), (21, 18)], "fire_o")
+        ic.ellipse(13, 19, 7.2, 7.2, "fire_o")
+        ic.ellipse(12.5, 19.5, 4.2, 4.2, "fire_i")
+        ic.ellipse(11.5, 20.5, 2.2, 2.2, "core")
+        ic.dot(11, 18, W); ic.dot(23, 9, "#fff4a8")
+    elif skill == "detonate":
+        _fire_parts(ic)
+        for k in range(8):
+            a = k * math.pi / 4
+            r = 12 if k % 2 == 0 else 9
+            ic.bar(16, 16, 16 + math.cos(a) * r, 16 + math.sin(a) * r, 3.4, 0.8, "fire_o")
+        ic.ellipse(16, 16, 5.2, 5.2, "fire_i")
+        ic.dot(16, 16, W); ic.dot(8, 8, "#fff2a0"); ic.dot(24, 24, "#fff2a0")
+    elif skill == "soul_bolt":
+        ic.part("wisp", "stone")
+        ic.poly([(7, 25), (13, 14), (20, 20)], "wisp")
+        ic.part("head", "bone")
+        ic.ellipse(19, 13, 6.0, 5.8, "head")
+        ic.part("glow", "emerald")
+        ic.ellipse(17, 13, 1.4, 1.6, "glow"); ic.ellipse(21, 13, 1.4, 1.6, "glow")
+        ic.dot(17, 13, "#b4ffcc"); ic.dot(21, 13, "#b4ffcc")
+    elif skill == "corpse_blast":
+        ic.part("cloud", "herb")
+        ic.ellipse(11, 11, 5.2, 4.4, "cloud"); ic.ellipse(21, 12, 4.8, 4.2, "cloud"); ic.ellipse(16, 8, 5.5, 4.2, "cloud")
+        ic.part("skull", "bone")
+        ic.ellipse(16, 19, 6.0, 5.4, "skull"); ic.rect(13, 22, 19, 25, "skull")
+        ic.part("hole", "black")
+        ic.ellipse(13.8, 19, 1.5, 1.6, "hole"); ic.ellipse(18.2, 19, 1.5, 1.6, "hole")
+        ic.dot(14, 8, "#d8ffb8"); ic.dot(21, 10, "#d8ffb8")
+    elif skill == "skeleton_summon":
+        ic.part("ring", "emerald")
+        ic.ellipse(16, 23, 10.5, 3.6, "ring"); ic.ellipse(16, 23, 6.5, 1.8, None)
+        ic.part("skull", "bone")
+        ic.ellipse(16, 13, 5.8, 5.4, "skull"); ic.rect(13, 16, 19, 19, "skull")
+        ic.part("eye", "black")
+        ic.ellipse(13.8, 13, 1.4, 1.5, "eye"); ic.ellipse(18.2, 13, 1.4, 1.5, "eye")
+        ic.dot(14, 13, "#b4ffcc"); ic.dot(18, 13, "#b4ffcc")
+    elif skill == "bone_shield":
+        ic.part("rim", "iron")
+        ic.poly([(8, 6), (24, 6), (24, 17), (16, 26), (8, 17)], "rim")
+        ic.part("plate", "bone")
+        ic.poly([(10.5, 8.5), (21.5, 8.5), (21.5, 16.5), (16, 23.2), (10.5, 16.5)], "plate")
+        ic.part("skull", "white")
+        ic.ellipse(16, 14, 3.4, 3.0, "skull")
+        ic.part("eye", "black")
+        ic.dot(14.5, 14, "#140e1a"); ic.dot(17.5, 14, "#140e1a")
+        ic.dot(12, 10, W)
     art = ic.shade()
     n = ic.n
     shine = [[None] * n for _ in range(n)]
     for x, y, c in ic.extra:
         if 0 <= x < n and 0 <= y < n:
             shine[y][x] = c
-    fr = _frame(el, n)
+    fr = _frame(el, n) if framed else None
+    grids = (fr, art, shine) if fr is not None else (art, shine)
     cols = []
-    for g in (fr, art, shine):
+    for g in grids:
         for row in g:
             for c in row:
                 if c is not None and c not in cols:
@@ -295,6 +424,7 @@ def build(skill: str = "lava_burn", element: str = "auto", size: int = 48, **_):
     idx = {c: i for i, c in enumerate(cols)}
     d = DocBuilder(f"skill-icon-{skill.replace('_', '-')}", n, n)
     d.palette(cols)
-    for name, g in (("frame", fr), ("emblem", art), ("shine", shine)):
+    layers = (("frame", fr), ("emblem", art), ("shine", shine)) if fr is not None else (("emblem", art), ("shine", shine))
+    for name, g in layers:
         _paint(d, d.layer(name), g, idx, n)
     return d.calls

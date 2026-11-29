@@ -212,6 +212,26 @@ def headgear(hi, style, dirn, ramp, accent="gold"):
         if face and dirn == "front":
             gx = int(round((hi["ex0"] + hi["ex1"]) / 2))
             pieces.append(({(gx, yb - 1), (gx, yb)}, "red", {"flat": 4, "outline": False}))
+    elif style == "plume":
+        top_y = max(4, y0 - 1)
+        plume = set()
+        if dirn in ("front", "back"):
+            px = int(round(cx))
+            for dy, hw_p in ((0, 1), (-1, 1), (-2, 1), (-3, 0), (-4, 0)):
+                for dx in range(-hw_p, hw_p + 1):
+                    plume.add((px + dx, top_y + dy))
+            if dirn == "back":
+                for dy in (1, 2):
+                    plume.add((px, top_y + dy))
+                    plume.add((px - 1, top_y + dy))
+        else:
+            sgn = 1 if dirn == "side_left" else -1
+            bx = int(round(cx))
+            curve = [(0, 0), (0, -1), (1, -2), (2, -3), (3, -3), (4, -2), (5, -1), (5, 0), (6, 1)]
+            for dx, dy in curve:
+                for oy in (0, -1):
+                    plume.add((bx + sgn * dx, top_y + dy + oy))
+        pieces.append((plume, accent, {}))
     return pieces
 
 # ------------------------------------------------------------------ body pieces

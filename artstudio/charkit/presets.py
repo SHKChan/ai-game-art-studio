@@ -3,9 +3,10 @@ from __future__ import annotations
 
 PRESETS = {
     "base": ("male", None),
-    "knight": ("male", {"hair": ("short", "brown"), "head": "helm", "head_ramp": "steel", "armor": "plate",
-                        "tabard": "crimson", "cape": "crimson", "shirt": "grey", "pants": "grey", "boots": "brown",
-                        "weapon": "steel"}),
+    "knight": ("male", {"hair": ("short", "brown"), "head": ("helm", "plume"), "head_ramp": "steel",
+                        "accent": "crimson", "armor": "plate", "tabard": "crimson", "cape": "crimson",
+                        "shirt": "grey", "pants": "grey", "boots": "brown", "weapon": "steel",
+                        "shield": ("steel", "crimson", "gold")}),
     "mage": ("female", {"hair": ("long", "purple"), "head": "wizard", "head_ramp": "purple", "robe": "blue",
                         "trim": "gold", "robe_trim": "none", "pattern": "stars", "sash": "red", "shirt": "blue",
                         "pants": "blue", "boots": "brown", "weapon": ("staff", "brown", "blue", "orb")}),
@@ -17,7 +18,7 @@ PRESETS = {
                           "shirt": "white", "pants": "white", "boots": "brown", "weapon": ("staff", "gold", "gold", "cross")}),
     "berserker": ("male", {"hair": ("short", "red"), "head": "horned", "head_ramp": "steel", "armor": "fur",
                            "pants": "brown", "boots": "brown", "weapon": "axe"}),
-    "necromancer": ("male", {"hair": ("short", "black"), "head": "hood", "head_ramp": "black", "robe": "dark",
+    "necromancer": ("male", {"hair": ("short", "black"), "head": "hood", "head_ramp": "black", "robe": "grey",
                              "trim": "necro", "robe_trim": "center", "hem": "tattered", "face_shadow": True,
                              "collar": "spikes", "pauldrons": "skull", "buckle": "bone", "shirt": "black",
                              "pants": "black", "boots": "black", "cape": "black",

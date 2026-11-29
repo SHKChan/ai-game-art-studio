@@ -156,7 +156,7 @@ class CharacterKitRenderTests(unittest.TestCase):
     def test_near_side_weapon_is_drawn_in_front(self):
         """Right-handed: facing right the sword is on the near side (front layer, over the face); facing left it is
         behind the body (back layer)."""
-        frames, _ = charkit.render("knight", "Sword_Idle", dirs=["side_right", "side_left"])
+        frames, _ = charkit.render("ranger", "Sword_Idle", dirs=["side_right", "side_left"])
         r, l = frames["side_right"][0], frames["side_left"][0]
         self.assertIsNotNone(r["front"].getbbox())
         self.assertIsNone(l["front"].getbbox())
