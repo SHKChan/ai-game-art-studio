@@ -58,7 +58,7 @@ def safe_join(root: Path, *parts: str) -> Path:
 
 
 def write_json(path: Path, data) -> None:
-    """Atomic JSON write (temp file + replace)."""
+    """Atomic JSON write (temp file + replace, with Windows transient lock retry)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
@@ -66,7 +66,14 @@ def write_json(path: Path, data) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
             f.write("\n")
-        os.replace(tmp, path)
+        for attempt in range(8):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 7:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)

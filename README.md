@@ -71,10 +71,10 @@ area** that covers the target cells, the space above is headroom for flames and 
 | `armor_icon` | helmet, armor, shield, gauntlet, boots, cloak, ring, amulet | `material` tiers as above |
 | `consumable_icon` | HP potion, MP ether, antidote, elixir, phoenix feather, scroll, bomb, onigiri | `grade` minor / normal / greater (different bottles and details) |
 | `material_icon` | ore, ingot, gem, crystal, herb, mushroom, key, coin pouch | `color` × 6, each its own design (gem cuts, herbs, mushrooms, key bows …) |
-| `skill_icon` | 18 skills (the 10 above + revive, curse, heal, barrier, haste, slash, thunder, poison) | `element` auto or any frame element |
-| `status_icon` | 16×16 badges: ATK/DEF/SPD/MAG up & down, poison, burn, freeze, paralysis, sleep, petrify, curse, silence, blind, stun, regen, charm | — |
+| `skill_icon` | 32 skills (18 JRPG + 14 RPG class skills) | `element` auto or any frame element; `framed` toggle |
+| `status_icon` | 16×16 badges: ATK/DEF/SPD/MAG up & down, poison, burn, freeze, paralysis, sleep, petrify, curse, silence, blind, stun, regen, charm, bleed | — |
 
-**UI kit** (v0.6, themes classic_blue / wood_gold / stone_iron / parchment, 9-slice friendly):
+**UI kit** (v0.6+, themes classic_blue / wood_gold / stone_iron / parchment / dark_gold / dark_ember, 9-slice friendly):
 
 | Builder | Output |
 |---|---|

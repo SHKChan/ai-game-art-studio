@@ -3,7 +3,7 @@
 Labels: **implemented** · **offline-tested** (executed here with real data) · **mock-tested** (only against mock providers) ·
 **production-verified** (Stage B on a real ComfyUI — none yet).
 
-## Current state (2026-11-27, v0.9.0)
+## Current state (2026-11-29, v0.9.0 + Unreleased)
 
 Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion Studio** (character animation, was Engine B),
 **Asset Import** (import, was Engine C).
@@ -13,8 +13,9 @@ Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion St
 |---|---|---|
 | Pixel Forge — own Python pixel engine (`artstudio/engine`), Atelier-compatible call format | offline-tested | tests/test_engine.py: tool semantics, persistence, determinism; **Atelier showcase recipes potion/slash replay pixel-identical to Atelier's GIFs**; all builders identical to the earlier Atelier-rendered POC frames |
 | Builders: potion, chest, chest_open, fireball, sword_slash, **ice_spear** (3 elements), **hero_shrine** (96×96, animated) + `artstudio draw` call lists | offline-tested | PixelForgeTests; contact sheets inspected |
-| JRPG kit (v0.6): 10 top-down grid skills (lava_burn …), lit icon renderer (32/48/64) with tiered weapon/armor/consumable/material/skill/status icons, UI kit (panels, buttons, bars, frames, menu icons × 4 themes), `scripts/make_jrpg_pack.py` | offline-tested | tests/test_jrpg_assets.py; every variant rendered and contact sheets inspected |
-| Character kit (v0.7): Craftpix 4-direction base (male/female, 13 actions) + knight / mage / ranger / priest / berserker costumes, synthesised `Bow_Attack`, `character_kit` builder, setup + export scripts | offline-tested | tests/test_character_kit.py (needs the local pack; all 6 presets × 14 actions × 4 facings pass QA); lineup, death and bow sheets inspected |
+| JRPG kit (v0.6+): 10 top-down grid skills (lava_burn …), lit icon renderer (32/48/64) with tiered weapon/armor/consumable/material/skill/status icons (+ 14 RPG class skills, `framed` toggle, `bleed`), UI kit (panels, buttons, bars, frames, menu icons × 6 themes incl. `dark_gold` / `dark_ember`), `scripts/make_jrpg_pack.py` | offline-tested | tests/test_jrpg_assets.py; every variant rendered and contact sheets inspected |
+| Character kit (v0.7+): Craftpix 4-direction base (male/female, 13 actions) + knight (`plume` crest, red/gold emblem shield) / mage / ranger / priest / berserker / necromancer (incl. grey robe) / skeleton, synthesised `Bow_Attack` / `Cast_Spell` / `Summon_Rise`, `character_kit` builder, setup + export scripts | offline-tested | tests/test_character_kit.py (10/10 pass against local pack); lineup, death and bow sheets inspected |
+| Customizable `assets_local` & Windows JSON replace retry (`artstudio/config.py`, `artstudio/util.py`) | offline-tested | tests/test_core.py, tests/test_packs.py, tests/test_encoding.py |
 | Character kit v0.8: `Cast_Spell` (mage / priest / necromancer attack), bow string follows the draw hand, distinct caster costumes, `necromancer` + see-through `skeleton` (spine pole, thin bones, skull, wooden shield, stiff timing, short chop), `Summon_Rise` | offline-tested | tests/test_character_kit.py (10 tests incl. string-follows-hand, casters cast, skeleton body / shield / stiffness / rise QA); 112 tests pass on the PC; all presets × bow / cast / rise and necromancer / skeleton × 16 actions stay off the canvas edge; sheets inspected |
 | Asset packs v0.9: `tiny-rpg` (Soldier, Orc, Demon A, Blood Monster A → characters + 26 actions + arrow), `craftpix-dungeon` (8 tilesets, 15 animated props, `Dungeon1.tmx` rendered with animated tiles), `pvfx-foundry` (253 CC0 effects, lit/strict, variants); setup script, `import_pack` job, pack browser UI, `packs` CLI, API | offline-tested | tests/test_packs.py (synthetic fixture packs + real-pack test); on the PC all three real packs installed in `assets_local/packs/` and imported into workspace project `asset-library` (4 characters, 303 assets); Tiny RPG strips, props, map and effects inspected on contact sheets; Playwright screenshots of the pack browser, Library tag chips and Forge tag search (en + zh) |
 | Search tags v0.9: English-only normalisation on save, `BUILDER_TAGS` for every builder + character-kit preset tags (monster / undead), Library tag chips, Forge tag search, `retag` command | offline-tested | tests/test_packs.py TagTests (every builder tagged, non-English dropped, retag) |
@@ -81,6 +82,7 @@ Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion St
 
 ## Device verification
 
+- Unreleased on Windows (Python 3.13/.venv, Pillow, numpy): `python scripts/run_tests.py` → **133 tests OK, 1 skipped** (0 errors, 0 failures; `write_json` retry fixed transient Windows `WinError 5` lock).
 - v0.9.0 on the user's computer (Linux VM): `python3 scripts/run_tests.py` → **128 tests OK, 0 skipped** (Craftpix base
   and the three asset packs installed locally). Note: importing through the VM's mounted folder takes ~4 s per asset;
   run imports from the studio on Windows for speed.

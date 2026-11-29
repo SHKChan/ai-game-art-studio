@@ -22,6 +22,10 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
   `start.ps1 -AssetsLocal`, `start.sh --assets-local`, or **Asset Import → Asset packs → Local assets folder**
   (`GET/POST /api/config/assets-local`). Setup/export scripts respect the configured location by default.
 
+### Fixed
+- **Windows atomic JSON writes** (`artstudio/util.py`): `write_json` now retries `os.replace` briefly on transient
+  `PermissionError` (`WinError 5`) from antivirus/indexer locks.
+
 ## [0.9.0] — 2026-11-27
 
 Asset packs and search tags: import the Tiny RPG characters, the Craftpix pixel dungeon and the PVFX Foundry spells,
