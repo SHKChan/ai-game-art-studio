@@ -7,7 +7,7 @@
 1. 安装 **Python 3.10+**（python.org，勾选 *Add python.exe to PATH*）。可选：**ffmpeg**（视频导入），放入 PATH 或设置 `ARTSTUDIO_FFMPEG`。
 2. 将 `ai-game-art-studio` 文件夹复制（或 `git clone`）到目标电脑。无需其他组件 —— 像素引擎已内置（不需要 Rust 或外部程序）。
 3. 启动：`powershell -ExecutionPolicy Bypass -File .\start.ps1`（首次运行会创建 `.venv` 并安装依赖，然后打开 http://127.0.0.1:8870/）。
-   参数：`-Port 8870 -Workspace D:\Art\studio-ws -ComfyUrl http://127.0.0.1:8188 -NoBrowser`。
+   参数：`-Port 8870 -Workspace D:\Art\studio-ws -AssetsLocal "G:\My Drive\GameArt\assets_local" -ComfyUrl http://127.0.0.1:8188 -NoBrowser`。
 
 **离线安装依赖**：在联网电脑执行 `pip download -r requirements.txt -d wheels --platform win_amd64 --python-version 3.12 --only-binary=:all:`，
 在目标电脑执行 `.venv\Scripts\pip install --no-index --find-links wheels -r requirements.txt`。
@@ -22,6 +22,7 @@
 | 设置 | 环境变量 | 默认值 |
 |---|---|---|
 | workspace | `ARTSTUDIO_WORKSPACE` | `<仓库>/workspace`（正式使用请放到源码目录外，如 `D:\GameArt\ws`） |
+| assets_local | `ARTSTUDIO_ASSETS_LOCAL` | `<仓库>/assets_local`（存放 `packs/`、`craftpix-base/`、`character_pack/`；可指向 Google Drive 离线访问目录） |
 | port | `ARTSTUDIO_PORT` | 8870 |
 | comfyui.url | `COMFYUI_URL` | http://127.0.0.1:8188 |
 | comfyui.job_timeout_s | `COMFYUI_TIMEOUT` | 600 |

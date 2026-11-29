@@ -1,7 +1,7 @@
 // Asset packs browser (Asset Import tab): installed third-party packs → filter by English tags → import into the project.
 import { S, api, el, toast, guard, select, waitJob, refreshProject } from './core.js';
 
-const P = { packs: null, pack: null, opts: {}, tags: [], q: '', picked: new Set() };
+const P = { packs: null, cfg: null, pack: null, opts: {}, tags: [], q: '', picked: new Set() };
 
 // Clickable tag chips. `active` is the list of selected tags; onToggle(tag) is called on click.
 export function tagChips(counts, active, onToggle, limit = 40) {
@@ -16,7 +16,11 @@ export function tagChips(counts, active, onToggle, limit = 40) {
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
 export async function renderPackBrowser(box) {
-  if (!P.packs) P.packs = (await api('/api/packs')).packs;
+  if (!P.packs) {
+    const data = await api('/api/packs');
+    P.packs = data.packs;
+    P.cfg = data.assets_local || null;
+  }
   if (!P.pack) P.pack = (P.packs.find(p => p.available) || P.packs[0])?.id;
   const pack = P.packs.find(p => p.id === P.pack);
   box.innerHTML = '';
@@ -24,6 +28,42 @@ export async function renderPackBrowser(box) {
   packSel.onchange = () => { P.pack = packSel.value; P.opts = {}; P.tags = []; P.q = ''; P.picked.clear(); guard(() => renderPackBrowser(box)); };
   const head = el('div', { class: 'row' }, el('h3', {}, 'Asset packs'), packSel);
   box.append(head);
+  if (P.cfg) {
+    const dirIn = el('input', { value: P.cfg.assets_local || '', placeholder: P.cfg.default_path, 'aria-label': 'Local assets folder', 'data-no-i18n': '', style: 'flex:1;min-width:220px' });
+    const saveDir = (val) => guard(async () => {
+      await api('/api/config/assets-local', { body: { assets_local: val } });
+      P.packs = null; P.pack = null; P.opts = {}; P.tags = []; P.q = ''; P.picked.clear();
+      toast('Local assets folder saved');
+      await renderPackBrowser(box);
+    });
+    const browseBtn = el('button', { class: 'small' }, 'Browse…');
+    browseBtn.onclick = () => guard(async () => {
+      browseBtn.disabled = true;
+      browseBtn.textContent = 'Choosing…';
+      try {
+        const r = await api('/api/config/assets-local/pick', { body: { initial: dirIn.value || P.cfg.path } });
+        if (!r.cancelled && r.path) {
+          dirIn.value = r.path;
+          await saveDir(r.path);
+        }
+      } finally {
+        browseBtn.disabled = false;
+        browseBtn.textContent = 'Browse…';
+      }
+    });
+    box.append(
+      el('div', { class: 'row small' },
+        el('span', { class: 'muted' }, 'Local assets folder'),
+        dirIn,
+        browseBtn,
+        el('button', { class: 'small', onclick: () => saveDir(dirIn.value) }, 'Save'),
+        P.cfg.assets_local ? el('button', { class: 'small', onclick: () => saveDir('') }, 'Reset') : null),
+      el('div', { class: 'row small muted' },
+        el('span', {}, 'Packs folder: '),
+        el('code', { class: 'mono', 'data-no-i18n': '' }, P.cfg.packs_dir),
+        !P.cfg.exists ? el('span', { class: 'muted' }, 'Folder does not exist yet.') : null,
+        P.cfg.packs_override ? el('span', { class: 'muted' }, 'Overridden by ARTSTUDIO_PACKS_DIR.') : null));
+  }
   if (!pack) return;
   box.append(el('p', { class: 'small muted', 'data-no-i18n': '' }, pack.description), el('p', { class: 'small muted' }, el('b', {}, 'Licence: '), el('span', { 'data-no-i18n': '' }, pack.license)));
   if (!pack.available) {

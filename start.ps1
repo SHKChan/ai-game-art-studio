@@ -1,11 +1,12 @@
 <#
   AI Game Art Studio - Windows launcher.
-  Usage:  powershell -ExecutionPolicy Bypass -File .\start.ps1 [-Port 8870] [-Workspace D:\Art\ws] [-ComfyUrl http://127.0.0.1:8188] [-NoBrowser]
+  Usage:  powershell -ExecutionPolicy Bypass -File .\start.ps1 [-Port 8870] [-Workspace D:\Art\ws] [-AssetsLocal "G:\My Drive\GameArt\assets_local"] [-ComfyUrl http://127.0.0.1:8188] [-NoBrowser]
   First run creates .venv and installs requirements. The studio works without ComfyUI.
 #>
 param(
   [int]$Port = 8870,
   [string]$Workspace = "",
+  [string]$AssetsLocal = "",
   [string]$ComfyUrl = "",
   [switch]$NoBrowser
 )
@@ -14,14 +15,20 @@ Set-Location -Path $PSScriptRoot
 
 # Load .env (KEY=VALUE lines) if present
 if (Test-Path ".env") {
-  Get-Content ".env" | Where-Object { $_ -match '^\s*[A-Za-z_][A-Za-z0-9_]*=' } | ForEach-Object {
-    $k, $v = $_ -split '=', 2; [Environment]::SetEnvironmentVariable($k.Trim(), $v.Trim(), "Process")
+  Get-Content ".env" -Encoding UTF8 | Where-Object { $_ -match '^\s*[A-Za-z_][A-Za-z0-9_]*=' } | ForEach-Object {
+    $k, $v = $_ -split '=', 2
+    $val = $v.Trim()
+    if ($val.Length -ge 2 -and (($val.StartsWith('"') -and $val.EndsWith('"')) -or ($val.StartsWith("'") -and $val.EndsWith("'")))) {
+      $val = $val.Substring(1, $val.Length - 2).Trim()
+    }
+    [Environment]::SetEnvironmentVariable($k.Trim(), $val, "Process")
   }
 }
 # UTF-8 mode as a safety net (all studio I/O is explicit UTF-8; protects user scripts on GBK/cp936/cp1252 systems)
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 if ($Workspace) { $env:ARTSTUDIO_WORKSPACE = $Workspace }
+if ($AssetsLocal) { $env:ARTSTUDIO_ASSETS_LOCAL = $AssetsLocal }
 if ($ComfyUrl) { $env:COMFYUI_URL = $ComfyUrl }
 
 $pyCmd = $null

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from PIL import Image
 from . import actions as action_plans
 from . import adapters
 from .animation import TEMPLATES, add_layer, create_animation_asset, edit_frames, frame_path, reprocess, replace_frame
-from .config import Config, find_ffmpeg, load_config
+from .config import Config, config_file_path, default_assets_local, find_ffmpeg, load_config, pick_directory, save_config_fields, using_config
 from .export import contact_sheet, export_assets
 from .jobs import JobQueue
 from .processing import importers
@@ -34,8 +35,10 @@ def _builder_loop(b, params) -> bool:
     return bool(v(**(params or {})) if callable(v) else v)
 
 class Studio:
-    def __init__(self, cfg: Config | None = None, workers: int = 2, enable_mock: bool = True):
-        self.cfg = cfg or load_config()
+    def __init__(self, cfg: Config | None = None, workers: int = 2, enable_mock: bool = True,
+                 config_path: str | os.PathLike | None = None):
+        self.config_path = Path(config_path) if config_path else None
+        self.cfg = cfg or load_config(config_path)
         self.ws = Workspace(self.cfg.workspace_path)
         self.registry = Registry(self.cfg, self.ws.root, enable_mock=enable_mock)
         self.ffmpeg = find_ffmpeg(self.cfg)
@@ -65,7 +68,8 @@ class Studio:
         tmp = self.ws.root / "tmp" / new_id("atl")
         req = GenerationRequest("procedural", {"home": str(self.ws.engine_home(pid)), "builder": builder,
                                                "builder_params": params or {}, "edits": edits or None}, out_dir=tmp)
-        res = prov.generate(req, ctx or JobContext())
+        with using_config(self.cfg):
+            res = prov.generate(req, ctx or JobContext())
         frames = [(Image.open(p).convert("RGBA"), d) for p, d in zip(res.images, res.metadata["durations"])]
         piv = list(b.pivot(**(params or {}))) if hasattr(b, "pivot") else [frames[0][0].width // 2, frames[0][0].height - 1]
         bleed = getattr(b, "FULL_BLEED", False)
@@ -106,9 +110,11 @@ class Studio:
         t0 = time.time()
         tmp = self.ws.root / "tmp" / new_id("forge")
         try:
-            res = self.registry.get("procedural").generate(GenerationRequest(
-                "procedural", {"home": str(tmp / "home"), "builder": builder, "builder_params": params or {}, "edits": edits or None},
-                out_dir=tmp / "out"), JobContext())
+            with using_config(self.cfg):
+                res = self.registry.get("procedural").generate(GenerationRequest(
+                    "procedural", {"home": str(tmp / "home"), "builder": builder, "builder_params": params or {}, "edits": edits or None},
+                    out_dir=tmp / "out"), JobContext())
+                calls = cached_build(builder, params or {})
             frames = []
             for p in res.images:
                 buf = io.BytesIO()
@@ -116,7 +122,6 @@ class Studio:
                     size = im.size
                     im.save(buf, "PNG")
                 frames.append("data:image/png;base64," + base64.b64encode(buf.getvalue()).decode())
-            calls = cached_build(builder, params or {})
             e = normalize(edits)
             return {"frames": frames, "durations": res.metadata["durations"], "size": list(size),
                     "base_palette": base_palette(calls), "palette": final_palette(calls, e),
@@ -136,8 +141,9 @@ class Studio:
             from .providers.base import JobContext
             tmp = self.ws.root / "tmp" / new_id("thumb")
             try:
-                res = self.registry.get("procedural").generate(GenerationRequest(
-                    "procedural", {"home": str(tmp / "home"), "builder": builder, "builder_params": {}}, out_dir=tmp / "out"), JobContext())
+                with using_config(self.cfg):
+                    res = self.registry.get("procedural").generate(GenerationRequest(
+                        "procedural", {"home": str(tmp / "home"), "builder": builder, "builder_params": {}}, out_dir=tmp / "out"), JobContext())
                 pick = res.images[min(len(res.images) - 1, len(res.images) // 2)]
                 out.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(pick, out)
@@ -258,13 +264,13 @@ class Studio:
         from . import packs
         from .util import slug
         m = packs.get_pack(pack)
-        if not m.available(packs.pack_root(pack)):
+        if not m.available(packs.pack_root(pack, cfg=self.cfg)):
             raise StudioError(f"Asset pack {pack} is not installed. Run: python scripts/setup_asset_packs.py <zip>", code="pack_missing")
         opts = packs._opts(pack, options)
-        lst = packs.items(pack, opts, tags=tags, query=query)
+        lst = packs.items(pack, opts, tags=tags, query=query, cfg=self.cfg)
         if item_ids:
             want = list(dict.fromkeys(item_ids))
-            by_id = {i["id"]: i for i in lst} if not (tags or query) else {i["id"]: i for i in packs.items(pack, opts)}
+            by_id = {i["id"]: i for i in lst} if not (tags or query) else {i["id"]: i for i in packs.items(pack, opts, cfg=self.cfg)}
             missing = [i for i in want if i not in by_id]
             if missing:
                 raise StudioError(f"Unknown items in {pack}: {missing}")
@@ -295,7 +301,7 @@ class Studio:
                     chars[ch["name"]] = c
                     made_chars.append(c["id"])
                 cid = c["id"]
-            d = packs.load(it, opts)
+            d = packs.load(it, opts, cfg=self.cfg)
             piv = list(d["pivot"])
             params = {"mode": "pixel", "anchor": "source", "padding": 0, "canvas": list(d["canvas"]), "pivot": piv,
                       "source_pivot": piv, "binary_alpha": bool(d.get("binary_alpha", False))}
@@ -337,7 +343,7 @@ class Studio:
                 extra = builder_tags(proc["builder"], proc.get("params"))
             elif imp.get("kind") == "pack":
                 try:
-                    extra = packs.find_item(imp["pack"], imp["pack_item"], imp.get("options"))["tags"]
+                    extra = packs.find_item(imp["pack"], imp["pack_item"], imp.get("options"), cfg=self.cfg)["tags"]
                 except StudioError:
                     extra = []
             new = list(dict.fromkeys(list(a.get("tags") or []) + extra))
@@ -351,11 +357,12 @@ class Studio:
         """Cached preview frame (middle frame, max 128 px) of a pack item for the import browser."""
         import hashlib
         from . import packs
-        it = packs.find_item(pack, item_id, options)
-        key = hashlib.sha1(f"{pack}|{item_id}|{sorted((options or {}).items())}".encode()).hexdigest()[:16]
+        it = packs.find_item(pack, item_id, options, cfg=self.cfg)
+        root = packs.pack_root(pack, cfg=self.cfg)
+        key = hashlib.sha1(f"{root}|{pack}|{item_id}|{sorted((options or {}).items())}".encode()).hexdigest()[:16]
         out = self.ws.root / "cache" / "packs" / f"{key}.png"
         if not out.is_file():
-            frames = packs.load(it, options)["frames"]
+            frames = packs.load(it, options, cfg=self.cfg)["frames"]
             from .processing.frames import alpha_bbox
             nonempty = [im for im, _ in frames if alpha_bbox(im, 16)] or [frames[0][0]]
             im = nonempty[len(nonempty) // 2]
@@ -840,8 +847,52 @@ class Studio:
         c = self.ws.get_character(pid, cid)
         return {"masters": check_character_directions(c), "animations": check_animation_set(self.ws, pid, c, required)}
 
+    def assets_local_info(self) -> dict:
+        from . import charkit, packs
+        p = self.cfg.assets_local_path
+        return {
+            "assets_local": self.cfg.assets_local,
+            "path": str(p),
+            "default_path": str(default_assets_local()),
+            "exists": p.is_dir(),
+            "packs_dir": str(packs.packs_dir(self.cfg)),
+            "charkit_dir": str(charkit.base_dir(self.cfg)),
+            "packs_override": bool(os.environ.get("ARTSTUDIO_PACKS_DIR", "").strip()),
+            "charkit_override": bool(os.environ.get("ARTSTUDIO_CHARKIT_DIR", "").strip()),
+            "config_file": str(config_file_path(self.config_path)),
+        }
+
+    def set_assets_local(self, raw: str | None) -> dict:
+        if raw is None:
+            raw = ""
+        if not isinstance(raw, str):
+            raise StudioError("Invalid assets_local path", code="invalid_path")
+        if any(ch in raw for ch in ("\x00", "\r", "\n")):
+            raise StudioError("Invalid assets_local path", code="invalid_path")
+        cleaned = raw.strip()
+        if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+            cleaned = cleaned[1:-1].strip()
+        save_config_fields({"assets_local": cleaned}, path=self.config_path)
+        self.cfg.assets_local = cleaned
+        if "ARTSTUDIO_ASSETS_LOCAL" in os.environ:
+            if cleaned:
+                os.environ["ARTSTUDIO_ASSETS_LOCAL"] = cleaned
+            else:
+                os.environ.pop("ARTSTUDIO_ASSETS_LOCAL", None)
+        return self.assets_local_info()
+
+    def pick_assets_local_folder(self, initial: str = "") -> dict:
+        start = ""
+        if isinstance(initial, str) and initial.strip() and not any(ch in initial for ch in ("\x00", "\r", "\n")):
+            start = initial.strip()
+        else:
+            start = str(self.cfg.assets_local_path)
+        chosen = pick_directory(start, title="Select local assets folder")
+        return {"path": chosen or "", "cancelled": not bool(chosen)}
+
     def status(self) -> dict:
-        return {"workspace": self.ws.summary(), "providers": self.registry.describe(),
+        return {"workspace": self.ws.summary(), "assets_local": self.assets_local_info(),
+                "providers": self.registry.describe(),
                 "ffmpeg": importers.video_to_gif_check(self.ffmpeg), "samples": adapters.available(), "time": now()}
 
     # ------------------------------------------------------------------ job handlers

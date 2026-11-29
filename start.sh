@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# AI Game Art Studio - Linux/macOS launcher.  Usage: ./start.sh [--port 8870] [--workspace DIR] [--comfy URL]
+# AI Game Art Studio - Linux/macOS launcher.  Usage: ./start.sh [--port 8870] [--workspace DIR] [--assets-local DIR] [--comfy URL]
 set -euo pipefail
 cd "$(dirname "$0")"
 PORT=8870
 while [[ $# -gt 0 ]]; do case "$1" in
   --port) PORT="$2"; shift 2;; --workspace) export ARTSTUDIO_WORKSPACE="$2"; shift 2;;
+  --assets-local) export ARTSTUDIO_ASSETS_LOCAL="$2"; shift 2;;
   --comfy) export COMFYUI_URL="$2"; shift 2;; *) echo "unknown option $1"; exit 1;; esac; done
 if [[ -f .env ]]; then set -a; . ./.env; set +a; fi
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8   # UTF-8 mode regardless of locale

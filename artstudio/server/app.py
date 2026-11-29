@@ -395,10 +395,27 @@ def _pack_opts(q) -> dict:
     return out
 
 
+@route("GET", r"/api/config/assets-local")
+def api_get_assets_local(s, h, m, q, body):
+    return s.assets_local_info()
+
+
+@route("POST", r"/api/config/assets-local")
+def api_set_assets_local(s, h, m, q, body):
+    return s.set_assets_local(body.get("assets_local", ""))
+
+
+@route("POST", r"/api/config/assets-local/pick")
+def api_pick_assets_local(s, h, m, q, body):
+    if h.client_address[0] not in ("127.0.0.1", "::1"):
+        raise StudioError("Folder picker is only available from localhost.", code="folder_picker_unavailable")
+    return s.pick_assets_local_folder(body.get("initial", ""))
+
+
 @route("GET", r"/api/packs")
 def api_packs(s, h, m, q, body):
     from .. import packs
-    return {"packs": packs.list_packs()}
+    return {"packs": packs.list_packs(cfg=s.cfg), "assets_local": s.assets_local_info()}
 
 
 @route("GET", r"/api/packs/(?P<pack>[a-z0-9_-]+)/items")
@@ -406,8 +423,8 @@ def api_pack_items(s, h, m, q, body):
     from .. import packs
     packs.get_pack(m["pack"])
     tags = [t for t in (q.get("tags", [""])[0]).split(",") if t]
-    allitems = packs.items(m["pack"], _pack_opts(q))
-    lst = packs.items(m["pack"], _pack_opts(q), tags=tags, query=q.get("q", [None])[0])
+    allitems = packs.items(m["pack"], _pack_opts(q), cfg=s.cfg)
+    lst = packs.items(m["pack"], _pack_opts(q), tags=tags, query=q.get("q", [None])[0], cfg=s.cfg)
     return {"count": len(lst), "total": len(allitems), "tags": packs.tag_counts(allitems),
             "items": [{k: i.get(k) for k in _PACK_ITEM_KEYS} for i in lst]}
 

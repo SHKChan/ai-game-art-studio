@@ -22,7 +22,22 @@ python scripts/setup_asset_packs.py "Tiny RPG Character Asset Pack 01 v2.0 -Free
 
 The script works out which pack each ZIP is from its contents, so the file names don't matter. It extracts only what
 the importer needs: PNG strips, tilesets, the `.tmx` map, licences, and PVFX grid sheets with their manifests. Packs
-go to `assets_local/packs/<pack-id>/`. To keep them somewhere else, set `ARTSTUDIO_PACKS_DIR`.
+go to `<assets_local>/packs/<pack-id>/` (default `<repo>/assets_local/packs/`).
+
+### Customising `assets_local` (e.g. Google Drive offline-access folder)
+
+You can point `assets_local` to any local or cloud-synced folder (such as a Google Drive for Desktop folder marked
+**Available offline** / Mirror mode, e.g. `G:\My Drive\GameArt\assets_local`) containing `packs/` and
+`craftpix-base/`:
+
+- **Web UI**: **Asset Import → Asset packs → Local assets folder** (saves to `studio.config.json` and applies immediately).
+- **Config file** (`studio.config.json`): `"assets_local": "G:\\My Drive\\GameArt\\assets_local"`
+- **Environment / `.env`**: `ARTSTUDIO_ASSETS_LOCAL=G:\My Drive\GameArt\assets_local`
+- **Launcher / CLI**: `start.ps1 -AssetsLocal "G:\My Drive\GameArt\assets_local"`, `./start.sh --assets-local ...`, or `python -m artstudio --assets-local ...`
+- **Per-folder overrides** (highest precedence): `ARTSTUDIO_PACKS_DIR` and `ARTSTUDIO_CHARKIT_DIR`.
+
+> **Tip for Google Drive:** Keep `assets_local` in an **Available offline** folder so files stay cached on disk (no
+> streaming delays), and keep your live `workspace/` on a normal local drive rather than a cloud-synced folder.
 
 ## Import
 

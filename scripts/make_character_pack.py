@@ -1,14 +1,14 @@
 """Export the character kit (Craftpix base + class costumes) as game-ready sprite sheets.
 
-    python scripts/make_character_pack.py [--out assets_local/character_pack] [--presets knight,mage] [--scale 3]
+    python scripts/make_character_pack.py [--out <assets_local>/character_pack] [--presets knight,mage] [--scale 3]
 
 Writes, per preset (the plain base as base_male and base_female):
   <preset>/<Action>.png      sprite sheet, 64×64 cells, rows = front, side_left, side_right, back
   <preset>/<Action>.gif      upscaled preview, the four facings side by side
   <preset>/meta.json         base, outfit, per-action frame counts / durations (ms) / loop, pivot (feet)
   lineup.png                 every preset, four facings, idle frame
-The output contains Craftpix art, so it goes to a git-ignored folder by default: use it in your game, do not
-redistribute it (Craftpix free licence)."""
+The output contains Craftpix art, so it goes to `<assets_local>/character_pack` by default: use it in your game,
+do not redistribute it (Craftpix free licence)."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from PIL import Image
+
+from artstudio.config import assets_local_dir
 
 from artstudio.charkit import (
     ALL_ACTIONS,
@@ -72,7 +74,7 @@ def gif(path: Path, rows: dict, ms: dict, scale: int, tick: int = 50):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", type=Path, default=ROOT / "assets_local" / "character_pack")
+    ap.add_argument("--out", type=Path, default=assets_local_dir() / "character_pack")
     ap.add_argument("--presets", default=",".join(PRESETS))
     ap.add_argument("--actions", default=",".join(ALL_ACTIONS))
     ap.add_argument("--scale", type=int, default=3)

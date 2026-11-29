@@ -4,13 +4,15 @@ Each pack module describes its files as *items* (one animation, tileset or scene
 and loads an item as frames that keep the pack's own cell layout (canvas, pivot, timing, soft alpha). The studio
 turns items into normal assets with ``Studio.import_pack``; nothing is generated or redrawn.
 
-Install packs with ``python scripts/setup_asset_packs.py <zip> …`` (or set ``ARTSTUDIO_PACKS_DIR``)."""
+Install packs with ``python scripts/setup_asset_packs.py <zip> …`` (or configure ``assets_local`` /
+``ARTSTUDIO_ASSETS_LOCAL`` / ``ARTSTUDIO_PACKS_DIR``)."""
 from __future__ import annotations
 
 import os
 from functools import lru_cache
 from pathlib import Path
 
+from ..config import Config, assets_local_dir, clean_dir_path
 from ..tagging import normalize_tags
 from ..util import StudioError
 from . import dungeon, pvfx, tiny_rpg
@@ -18,15 +20,15 @@ from . import dungeon, pvfx, tiny_rpg
 PACKS = {m.ID: m for m in (tiny_rpg, dungeon, pvfx)}
 
 
-def packs_dir() -> Path:
-    env = os.environ.get("ARTSTUDIO_PACKS_DIR")
+def packs_dir(cfg: Config | None = None) -> Path:
+    env = os.environ.get("ARTSTUDIO_PACKS_DIR", "").strip()
     if env:
-        return Path(env)
-    return Path(__file__).resolve().parents[2] / "assets_local" / "packs"
+        return clean_dir_path(env)
+    return assets_local_dir(cfg) / "packs"
 
 
-def pack_root(pack_id: str) -> Path:
-    return packs_dir() / PACKS[pack_id].DIRNAME
+def pack_root(pack_id: str, cfg: Config | None = None) -> Path:
+    return packs_dir(cfg) / PACKS[pack_id].DIRNAME
 
 
 def get_pack(pack_id: str):
@@ -63,21 +65,21 @@ def _items_cached(pack_id: str, root: str, opts_key: tuple, mtime: float) -> tup
     return tuple(out)
 
 
-def list_packs() -> list[dict]:
+def list_packs(cfg: Config | None = None) -> list[dict]:
     out = []
     for pid, m in PACKS.items():
-        root = pack_root(pid)
+        root = pack_root(pid, cfg)
         ok = m.available(root)
         out.append({"id": pid, "title": m.TITLE, "description": m.DESCRIPTION, "available": ok, "path": str(root),
                     "license": m.LICENSE_NOTE, "redistributable": m.REDISTRIBUTABLE, "options": m.OPTIONS,
-                    "count": len(items(pid)) if ok else 0})
+                    "count": len(items(pid, cfg=cfg)) if ok else 0})
     return out
 
 
-def items(pack_id: str, options: dict | None = None, tags=None, query: str | None = None) -> list[dict]:
+def items(pack_id: str, options: dict | None = None, tags=None, query: str | None = None, cfg: Config | None = None) -> list[dict]:
     """Items of an installed pack, optionally filtered: every tag in `tags` must match; `query` is a substring."""
     m = get_pack(pack_id)
-    root = pack_root(pack_id)
+    root = pack_root(pack_id, cfg)
     if not m.available(root):
         return []
     o = _opts(pack_id, options)
@@ -91,18 +93,18 @@ def items(pack_id: str, options: dict | None = None, tags=None, query: str | Non
     return lst
 
 
-def find_item(pack_id: str, item_id: str, options: dict | None = None) -> dict:
-    for it in items(pack_id, options):
+def find_item(pack_id: str, item_id: str, options: dict | None = None, cfg: Config | None = None) -> dict:
+    for it in items(pack_id, options, cfg=cfg):
         if it["id"] == item_id:
             return it
     raise StudioError(f"Unknown item {item_id} in pack {pack_id} (is the pack installed?)")
 
 
-def load(item: dict, options: dict | None = None) -> dict:
+def load(item: dict, options: dict | None = None, cfg: Config | None = None) -> dict:
     """Frames + placement for one item: {frames: [(RGBA, ms)], canvas, pivot, loop, source_file, ...}."""
     pid = item["pack"]
     m = get_pack(pid)
-    root = pack_root(pid)
+    root = pack_root(pid, cfg)
     if not m.available(root):
         raise StudioError(f"Asset pack {pid} is not installed. Run: python scripts/setup_asset_packs.py <zip>",
                           code="pack_missing")

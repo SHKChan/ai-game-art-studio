@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 
 ## [Unreleased]
 
+### Added
+- **Customizable `assets_local` directory** (`artstudio/config.py`, `Studio`, CLI, Web UI): configure a custom folder
+  for `packs/`, `craftpix-base/`, and `character_pack/` (including cloud-synced offline-access folders such as Google
+  Drive for Desktop) via `studio.config.json` (`"assets_local"`), `ARTSTUDIO_ASSETS_LOCAL`, `--assets-local`,
+  `start.ps1 -AssetsLocal`, `start.sh --assets-local`, or **Asset Import → Asset packs → Local assets folder**
+  (`GET/POST /api/config/assets-local`). Setup/export scripts respect the configured location by default.
+
 ## [0.9.0] — 2026-11-27
 
 Asset packs and search tags: import the Tiny RPG characters, the Craftpix pixel dungeon and the PVFX Foundry spells,

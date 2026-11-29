@@ -1,5 +1,6 @@
 {
   "workspace": "",
+  "assets_local": "",
   "host": "127.0.0.1",
   "port": 8870,
   "ffmpeg_bin": "",

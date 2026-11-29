@@ -1,15 +1,16 @@
 """Install downloaded asset-pack ZIPs where the studio's pack importer looks for them.
 
-    python scripts/setup_asset_packs.py <zip> [<zip> …] [--dest assets_local/packs]
+    python scripts/setup_asset_packs.py <zip> [<zip> …] [--dest <assets_local>/packs]
 
 Recognised packs (detected from the ZIP contents, file names do not matter):
   tiny-rpg          Tiny RPG Character Asset Pack 01 / 02 (Zerie): Soldier, Orc, Demon_A, Blood Monster_A
   craftpix-dungeon  Craftpix "Free 2D Top-Down Pixel Dungeon Asset Pack"
   pvfx-foundry      PVFX Foundry 1.x effect sheets (CC0) — only the grid sheets + manifests are kept
 
-The destination is git-ignored. Zerie's and Craftpix's art may be used in your games but not redistributed, so it must
-never be committed or published with the studio. Then import in the UI (Library → Asset packs) or with
-`python -m artstudio packs import --project <id> --pack <pack>`."""
+By default `--dest` uses `assets_local` from `studio.config.json` / `ARTSTUDIO_ASSETS_LOCAL` / `ARTSTUDIO_PACKS_DIR`
+(falling back to `<repo>/assets_local/packs`). Zerie's and Craftpix's art may be used in your games but not
+redistributed, so it must never be committed or published with the studio. Then import in the UI
+(Asset Import → Asset packs) or with `python -m artstudio packs import --project <id> --pack <pack>`."""
 from __future__ import annotations
 
 import argparse
@@ -20,6 +21,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from artstudio.packs import packs_dir
 
 
 def _safe(rel: str) -> bool:
@@ -84,14 +89,17 @@ def install(zpath: Path, dest: Path) -> tuple[str, int]:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(z.read(src))
             n += 1
-    os.utime(dest / pack)   # bump mtime so a running studio re-reads the item list
+    try:
+        os.utime(dest / pack)   # bump mtime so a running studio re-reads the item list
+    except OSError:
+        pass                    # virtual / cloud-synced drives may reject directory utime
     return pack, n
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("zips", nargs="+", type=Path)
-    ap.add_argument("--dest", type=Path, default=ROOT / "assets_local" / "packs")
+    ap.add_argument("--dest", type=Path, default=packs_dir())
     a = ap.parse_args(argv)
     for z in a.zips:
         if not z.is_file():

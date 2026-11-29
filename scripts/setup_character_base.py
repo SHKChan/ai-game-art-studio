@@ -1,17 +1,25 @@
 """Unzip the Craftpix "Free Base 4-Direction Male/Female Character" packs where the character kit looks for them.
 
-    python scripts/setup_character_base.py <male.zip> <female.zip> [--dest assets_local/craftpix-base]
+    python scripts/setup_character_base.py <male.zip> <female.zip> [--dest <assets_local>/craftpix-base]
 
-Only PNG/, ASEPRITE/ and License.txt are extracted. The destination is git-ignored: the Craftpix free licence allows
-using the art in your games but not redistributing it, so it must never be committed or published with the studio."""
+Only PNG/, ASEPRITE/ and License.txt are extracted. By default `--dest` uses `assets_local` from `studio.config.json` /
+`ARTSTUDIO_ASSETS_LOCAL` / `ARTSTUDIO_CHARKIT_DIR` (falling back to `<repo>/assets_local/craftpix-base`). The Craftpix
+free licence allows using the art in your games but not redistributing it, so it must never be committed or published
+with the studio."""
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from artstudio.charkit.base import base_dir
+
 KEEP = ("PNG/", "ASEPRITE/", "License.txt")
 
 
@@ -37,15 +45,13 @@ def extract(zpath: Path, dest: Path) -> int:
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("zips", nargs=2, type=Path, help="male zip, female zip (order is guessed from the file names)")
-    ap.add_argument("--dest", type=Path, default=ROOT / "assets_local" / "craftpix-base")
+    ap.add_argument("--dest", type=Path, default=base_dir())
     a = ap.parse_args(argv)
     for z, default in zip(a.zips, ("male", "female")):
         sex = sex_of(z, default)
         n = extract(z, a.dest / sex)
         print(f"{sex}: {n} files → {a.dest / sex}")
-    sys.path.insert(0, str(ROOT))
-    import os
-    os.environ.setdefault("ARTSTUDIO_CHARKIT_DIR", str(a.dest))
+    os.environ["ARTSTUDIO_CHARKIT_DIR"] = str(a.dest)
     from artstudio.charkit import available
     print("character kit ready" if available() else "WARNING: pack layout not recognised (expected PNG/<Action>/…)")
 

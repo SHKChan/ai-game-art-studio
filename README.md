@@ -110,9 +110,10 @@ the near-side weapon of a right-handed character is drawn over the face. Pivot =
 
 > **The base art is not in this repo.** It is Craftpix's free *Base 4-Direction Male / Female Character* pack, whose
 > licence allows use in games but not redistribution. Download both zips from craftpix.net, then
-> `python scripts/setup_character_base.py <male.zip> <female.zip>` (unzips into the git-ignored `assets_local/`;
-> or set `ARTSTUDIO_CHARKIT_DIR`). `python scripts/make_character_pack.py` exports every preset × action as sprite
-> sheets (rows = front, side_left, side_right, back), GIF previews and `meta.json` into `assets_local/character_pack/`.
+> `python scripts/setup_character_base.py <male.zip> <female.zip>` (unzips into `<assets_local>/craftpix-base/`,
+> configurable via `assets_local` in `studio.config.json`, `ARTSTUDIO_ASSETS_LOCAL`, or `ARTSTUDIO_CHARKIT_DIR`).
+> `python scripts/make_character_pack.py` exports every preset × action as sprite sheets (rows = front, side_left,
+> side_right, back), GIF previews and `meta.json` into `<assets_local>/character_pack/`.
 
 New assets don't need new code: an agent can write a call list and run `artstudio draw`. See
 [docs/pixel-forge-guide.md](docs/pixel-forge-guide.md).
@@ -219,8 +220,8 @@ python -m artstudio export --project my-rpg --assets <ids…> --formats atlas co
 ```
 
 - CLI messages in Chinese: `--lang zh-CN` or `ARTSTUDIO_LANG=zh-CN`.
-- Config: `studio.config.example.json`, `.env.example`. Codex CLI: install, `codex login`, and it is found on PATH
-  (or set `codex_bin`).
+- Config: `studio.config.example.json`, `.env.example` (supports custom `workspace` and `assets_local`, e.g. a Google Drive
+  offline-access folder). Codex CLI: install, `codex login`, and it is found on PATH (or set `codex_bin`).
 - Windows + ComfyUI setup: [docs/deployment-windows.md](docs/deployment-windows.md).
 
 ### Bundled ComfyUI workflow templates

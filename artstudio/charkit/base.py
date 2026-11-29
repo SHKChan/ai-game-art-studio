@@ -21,6 +21,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from ..config import Config, assets_local_dir, clean_dir_path
 from ..util import StudioError
 
 CELL = 64
@@ -40,11 +41,11 @@ class BasePackMissing(StudioError):
         super().__init__(msg, code="charkit_base_missing")
 
 
-def base_dir() -> Path:
-    env = os.environ.get("ARTSTUDIO_CHARKIT_DIR")
+def base_dir(cfg: Config | None = None) -> Path:
+    env = os.environ.get("ARTSTUDIO_CHARKIT_DIR", "").strip()
     if env:
-        return Path(env)
-    return Path(__file__).resolve().parents[2] / "assets_local" / "craftpix-base"
+        return clean_dir_path(env)
+    return assets_local_dir(cfg) / "craftpix-base"
 
 
 def pack_root(sex: str) -> Path:
@@ -54,8 +55,8 @@ def pack_root(sex: str) -> Path:
     if not (root / "PNG").is_dir():
         raise BasePackMissing(
             f"Craftpix base pack ({sex}) not found at {root}. Unzip 'Free Base 4-Direction {sex.title()} Character' "
-            f"there (PNG/ and ASEPRITE/ folders) or set ARTSTUDIO_CHARKIT_DIR. It is not shipped with the studio "
-            f"because its licence does not allow redistribution.")
+            f"there (PNG/ and ASEPRITE/ folders), set assets_local (studio.config.json / ARTSTUDIO_ASSETS_LOCAL), "
+            f"or set ARTSTUDIO_CHARKIT_DIR. It is not shipped with the studio because its licence does not allow redistribution.")
     return root
 
 

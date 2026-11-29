@@ -11,7 +11,7 @@ Stage A (offline engineering acceptance) was completed on the development comput
    the pixel engine is built in (no Rust, no external binaries).
 3. Start: `powershell -ExecutionPolicy Bypass -File .\start.ps1` (first run creates `.venv` and installs
    `requirements.txt`; opens http://127.0.0.1:8870/).
-   Options: `-Port 8870 -Workspace D:\Art\studio-ws -ComfyUrl http://127.0.0.1:8188 -NoBrowser`.
+   Options: `-Port 8870 -Workspace D:\Art\studio-ws -AssetsLocal "G:\My Drive\GameArt\assets_local" -ComfyUrl http://127.0.0.1:8188 -NoBrowser`.
 
 **Offline dependency install.** On a connected machine: `pip download -r requirements.txt -d wheels --platform win_amd64
 --python-version 3.12 --only-binary=:all:`; on the target: `.venv\Scripts\pip install --no-index --find-links wheels -r requirements.txt`.
@@ -27,6 +27,7 @@ Copy `studio.config.example.json` → `studio.config.json` and/or `.env.example`
 | setting | env | default |
 |---|---|---|
 | workspace | `ARTSTUDIO_WORKSPACE` | `<repo>/workspace` (keep it outside the source tree for production, e.g. `D:\GameArt\ws`) |
+| assets_local | `ARTSTUDIO_ASSETS_LOCAL` | `<repo>/assets_local` (holds `packs/`, `craftpix-base/`, `character_pack/`; can point to a Google Drive offline-access folder) |
 | port | `ARTSTUDIO_PORT` | 8870 |
 | comfyui.url | `COMFYUI_URL` | http://127.0.0.1:8188 |
 | comfyui.job_timeout_s | `COMFYUI_TIMEOUT` | 600 |

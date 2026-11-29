@@ -170,6 +170,9 @@ const ZH = {
   'PNG frames + sheets + GIF': 'PNG 帧 + 精灵表 + GIF', '⬇ Download ZIP': '⬇ 下载 ZIP', 'Cocos Creator': 'Cocos Creator', 'Godot': 'Godot', 'Phaser / PixiJS': 'Phaser / PixiJS',
   // asset packs + tags (v0.9) — tags themselves stay English
   'Asset packs': '素材包', 'Asset pack': '素材包', 'Licence: ': '授权：', 'Not installed. Put the pack ZIP on this computer and run:': '尚未安装。把素材包 ZIP 放到本机后运行：',
+  'Local assets folder': '本地素材目录', 'Browse…': '选择文件夹…', 'Choosing…': '选择中…', 'Reset': '恢复默认', 'Local assets folder saved': '本地素材目录已保存',
+  'Packs folder: ': '素材包目录：', 'Folder does not exist yet.': '该目录尚不存在。',
+  'Overridden by ARTSTUDIO_PACKS_DIR.': '当前被环境变量 ARTSTUDIO_PACKS_DIR 覆盖。',
   'Tags (click to filter, all selected tags must match):': '标签（点击筛选，需同时满足所有选中的标签）：', 'Search pack': '搜索素材包',
   'select shown': '全选当前', 'select none': '全不选', 'Import selected': '导入选中', 'Import all shown': '导入当前全部',
   'Nothing matches these tags.': '没有符合这些标签的内容。', 'Nothing selected': '没有选中任何内容',

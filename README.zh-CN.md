@@ -97,7 +97,7 @@
 
 参数：`action` = 素材包的 13 个动作（空手 / 持剑 × 待机、行走、奔跑、受击、倒地，挥剑攻击、边走边砍、边跑边砍）**+ `Bow_Attack` 弓箭射击**（基于挥剑的身体姿势合成：搭箭 → 拉弓 → 放箭 → 收势；侧面重画手臂，弓弦由拉弦手拉开）**+ `Cast_Spell` 施法**（法杖竖握：脚下法阵 → 光点聚集 → 举杖、杖头发光 → 爆发 / 飞弹 → 收势；法师、牧师、死灵法师的 `Sword_Attack` 自动播放施法）**+ `Summon_Rise` 召唤破土**（在死灵法阵里从地下爬出，给骷髅兵用）；`facing` 正面 / 左 / 右 / 背面；`base` 自动 / 男 / 女。图层：影子、后层、身体、装备、前层、受击闪红——右手持武器时，近侧武器画在脸前。轴心 = 脚底 (32, 44)；待机 / 行走 / 奔跑循环播放。
 
-> **基础美术不在仓库里。** 它是 Craftpix 免费的 *Base 4-Direction Male / Female Character* 素材包，许可允许用于游戏，但不允许再分发。请从 craftpix.net 下载两个 zip，然后运行 `python scripts/setup_character_base.py <男.zip> <女.zip>`（解压到被 git 忽略的 `assets_local/`；也可以设置 `ARTSTUDIO_CHARKIT_DIR`）。`python scripts/make_character_pack.py` 把所有职业 × 动作导出为精灵表（行 = 正面、左、右、背面）、GIF 预览和 `meta.json`，输出到 `assets_local/character_pack/`。
+> **基础美术不在仓库里。** 它是 Craftpix 免费的 *Base 4-Direction Male / Female Character* 素材包，许可允许用于游戏，但不允许再分发。请从 craftpix.net 下载两个 zip，然后运行 `python scripts/setup_character_base.py <男.zip> <女.zip>`（解压到 `<assets_local>/craftpix-base/`；可通过 `studio.config.json` 的 `assets_local`、`ARTSTUDIO_ASSETS_LOCAL` 或 `ARTSTUDIO_CHARKIT_DIR` 自定义位置）。`python scripts/make_character_pack.py` 把所有职业 × 动作导出为精灵表（行 = 正面、左、右、背面）、GIF 预览和 `meta.json`，输出到 `<assets_local>/character_pack/`。
 
 新素材不一定要写代码：Agent 可以写一个调用列表，用 `artstudio draw` 运行。见
 [docs/pixel-forge-guide.md](docs/pixel-forge-guide.md)（英文，供 Agent 使用）。
@@ -185,7 +185,7 @@ python -m artstudio export --project my-rpg --assets <素材ID…> --formats atl
 ```
 
 - 命令行提示语言：`--lang zh-CN` 或环境变量 `ARTSTUDIO_LANG=zh-CN`。
-- 配置：`studio.config.example.json`、`.env.example`。Codex CLI：安装并运行 `codex login`，工作室会在 PATH 中找到它（或设置 `codex_bin`）。
+- 配置：`studio.config.example.json`、`.env.example`（支持自定义 `workspace` 和 `assets_local`，例如指向 Google Drive 离线访问文件夹）。Codex CLI：安装并运行 `codex login`，工作室会在 PATH 中找到它（或设置 `codex_bin`）。
 - Windows 与 ComfyUI 部署：[docs/deployment-windows.zh-CN.md](docs/deployment-windows.zh-CN.md)。
 
 ### 内置 ComfyUI 工作流模板

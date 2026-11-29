@@ -32,6 +32,7 @@ def _ctx():
 def build_parser():
     ap = argparse.ArgumentParser(prog="artstudio", description="AI Game Art Studio — agent CLI")
     ap.add_argument("--workspace", help="workspace directory (default: ./workspace or ARTSTUDIO_WORKSPACE)")
+    ap.add_argument("--assets-local", help="local third-party assets directory (default: ./assets_local, config assets_local, or ARTSTUDIO_ASSETS_LOCAL)")
     ap.add_argument("--config", help="studio.config.json path")
     ap.add_argument("--lang", choices=["en", "zh-CN"], help="message language (default: config/ARTSTUDIO_LANG or en)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -210,7 +211,7 @@ def build_parser():
     rt = sub.add_parser("retag", help="add the current search tags to a project's existing Pixel Forge / pack assets")
     rt.add_argument("--project", required=True)
 
-    pk = sub.add_parser("packs", help="local asset packs (assets_local/packs): list items by tag, import into a project")
+    pk = sub.add_parser("packs", help="local asset packs (<assets_local>/packs): list items by tag, import into a project")
     pk.add_argument("action", choices=["list", "items", "import"])
     pk.add_argument("--pack", help="pack id (tiny-rpg, craftpix-dungeon, pvfx-foundry)")
     pk.add_argument("--project", help="import: target project id")
@@ -244,6 +245,8 @@ def main(argv=None):
     from .config import load_config, setup_logging
     if args.workspace:
         os.environ["ARTSTUDIO_WORKSPACE"] = args.workspace
+    if args.assets_local:
+        os.environ["ARTSTUDIO_ASSETS_LOCAL"] = args.assets_local
     cfg = load_config(args.config)
     setup_logging(cfg.log_level)
     if args.cmd == "restore":
@@ -266,15 +269,15 @@ def _run(args, cfg, Studio):
     if args.cmd == "serve":
         from .server.app import make_server
         host, port = args.host or cfg.host, args.port or cfg.port
-        studio = Studio(cfg, enable_mock=not args.no_mock)
+        studio = Studio(cfg, enable_mock=not args.no_mock, config_path=args.config)
         srv = make_server(studio, host, port)
-        print(f"AI Game Art Studio running at http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/  (workspace: {studio.ws.root})", flush=True)
+        print(f"AI Game Art Studio running at http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/  (workspace: {studio.ws.root}, assets_local: {studio.cfg.assets_local_path})", flush=True)
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
             pass
         return 0
-    s = Studio(cfg, workers=1)
+    s = Studio(cfg, workers=1, config_path=args.config)
     a = args
     if a.cmd == "status":
         return _j(s.status())
@@ -393,12 +396,12 @@ def _run(args, cfg, Studio):
     if a.cmd == "packs":
         from . import packs
         if a.action == "list":
-            return _j(packs.list_packs())
+            return _j(packs.list_packs(cfg=s.cfg))
         if not a.pack:
             raise StudioError("--pack is required")
         opts = json.loads(a.options)
         if a.action == "items":
-            lst = packs.items(a.pack, opts, tags=a.tag, query=a.query)
+            lst = packs.items(a.pack, opts, tags=a.tag, query=a.query, cfg=s.cfg)
             return _j({"count": len(lst), "tags": dict(packs.tag_counts(lst)),
                        "items": [{k: i[k] for k in ("id", "name", "type", "group", "frames", "tags")} for i in lst]})
         if not a.project:

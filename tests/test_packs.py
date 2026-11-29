@@ -19,7 +19,7 @@ from artstudio import packs
 from artstudio.tagging import BUILDER_TAGS, builder_tags, normalize_tag, normalize_tags
 from artstudio.util import StudioError
 
-REAL = Path(os.environ.get("ARTSTUDIO_REAL_PACKS", ROOT / "assets_local" / "packs"))
+REAL = Path(os.environ.get("ARTSTUDIO_REAL_PACKS") or packs.packs_dir())
 
 
 def _img(path):
@@ -383,6 +383,160 @@ class SetupScriptTests(unittest.TestCase):
                 mod.install(bad, dest)
         finally:
             cleanup(tmp)
+
+
+class AssetsLocalConfigTests(unittest.TestCase):
+    KEYS = ("ARTSTUDIO_CONFIG", "ARTSTUDIO_ASSETS_LOCAL", "ARTSTUDIO_PACKS_DIR", "ARTSTUDIO_CHARKIT_DIR", "ARTSTUDIO_WORKSPACE")
+
+    def setUp(self):
+        self.tmp = temp_workspace()
+        self.saved = {k: os.environ.get(k) for k in self.KEYS}
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        cleanup(self.tmp)
+
+    def test_config_and_env_precedence(self):
+        from artstudio import charkit
+        from artstudio.config import load_config
+        custom = self.tmp / "My Drive" / "Game Art" / "assets_local"
+        other = self.tmp / "Other Drive" / "assets_local"
+        cfg_file = self.tmp / "studio.config.json"
+        cfg_file.write_text(json.dumps({"assets_local": str(custom)}), encoding="utf-8")
+        os.environ["ARTSTUDIO_CONFIG"] = str(cfg_file)
+        cfg = load_config()
+        self.assertEqual(cfg.assets_local_path, custom)
+        self.assertEqual(packs.packs_dir(), custom / "packs")
+        self.assertEqual(charkit.base_dir(), custom / "craftpix-base")
+
+        os.environ["ARTSTUDIO_ASSETS_LOCAL"] = f'"{other}"'
+        cfg2 = load_config()
+        self.assertEqual(cfg2.assets_local_path, other)
+        self.assertEqual(packs.packs_dir(), other / "packs")
+        self.assertEqual(charkit.base_dir(), other / "craftpix-base")
+
+        packs_over = self.tmp / "override_packs"
+        char_over = self.tmp / "override_char"
+        os.environ["ARTSTUDIO_PACKS_DIR"] = str(packs_over)
+        os.environ["ARTSTUDIO_CHARKIT_DIR"] = str(char_over)
+        self.assertEqual(packs.packs_dir(), packs_over)
+        self.assertEqual(charkit.base_dir(), char_over)
+
+    def test_studio_and_using_config(self):
+        from artstudio import charkit
+        from artstudio.config import Config, using_config
+        from artstudio.service import Studio
+        custom = self.tmp / "GDrive Offline" / "assets_local"
+        make_fixture_packs(custom / "packs")
+        ws = self.tmp / "ws"
+        s = Studio(Config(workspace=str(ws), assets_local=str(custom)), workers=1, config_path=self.tmp / "studio.config.json")
+        self.assertEqual(s.status()["assets_local"]["packs_dir"], str(custom / "packs"))
+        self.assertTrue(any(p["id"] == "tiny-rpg" and p["available"] for p in packs.list_packs(cfg=s.cfg)))
+        with using_config(s.cfg):
+            self.assertEqual(charkit.base_dir(), custom / "craftpix-base")
+        pid = s.ws.create_project("Custom")["id"]
+        res = s.import_pack(pid, "tiny-rpg", item_ids=["soldier/idle"])
+        self.assertEqual(len(res["imported"]), 1)
+
+    def test_http_api_sets_assets_local_and_persists(self):
+        from artstudio.config import Config
+        from artstudio.server.app import TOKEN, make_server
+        from artstudio.service import Studio
+        cfg_file = self.tmp / "studio.config.json"
+        os.environ["ARTSTUDIO_CONFIG"] = str(cfg_file)
+        custom = self.tmp / "Google Drive" / "My Drive" / "assets_local"
+        make_fixture_packs(custom / "packs")
+        s = Studio(Config(workspace=str(self.tmp / "ws")), workers=1, config_path=cfg_file)
+        srv = make_server(s, "127.0.0.1", 0)
+        port = srv.server_address[1]
+        srv.RequestHandlerClass.allowed_hosts = {f"127.0.0.1:{port}"}
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def req(method, path, body=None):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+                c.request(method, path, json.dumps(body) if body is not None else None,
+                          {"Host": f"127.0.0.1:{port}", "Cookie": f"artstudio={TOKEN}", "Content-Type": "application/json"})
+                r = c.getresponse()
+                out = r.status, json.loads(r.read())
+                c.close()
+                return out
+
+            st, info = req("GET", "/api/config/assets-local")
+            self.assertEqual((st, info["assets_local"]), (200, ""))
+
+            st, _ = req("POST", "/api/config/assets-local", {"assets_local": "bad\npath"})
+            self.assertEqual(st, 400)
+
+            st, info = req("POST", "/api/config/assets-local", {"assets_local": f'"{custom}"'})
+            self.assertEqual(st, 200)
+            self.assertEqual(info["assets_local"], str(custom))
+            self.assertEqual(json.loads(cfg_file.read_text(encoding="utf-8"))["assets_local"], str(custom))
+
+            st, pk = req("GET", "/api/packs")
+            self.assertEqual(st, 200)
+            self.assertEqual(pk["assets_local"]["path"], str(custom))
+            self.assertTrue(any(p["id"] == "tiny-rpg" and p["available"] for p in pk["packs"]))
+
+            st, info = req("POST", "/api/config/assets-local", {"assets_local": ""})
+            self.assertEqual((st, info["assets_local"]), (200, ""))
+        finally:
+            srv.shutdown()
+
+    def test_http_api_pick_folder(self):
+        from unittest.mock import patch
+        from artstudio.config import Config
+        from artstudio.server.app import TOKEN, make_server
+        from artstudio.service import Studio
+        chosen = self.tmp / "Google Drive" / "assets_local"
+        s = Studio(Config(workspace=str(self.tmp / "ws")), workers=1, config_path=self.tmp / "studio.config.json")
+        srv = make_server(s, "127.0.0.1", 0)
+        port = srv.server_address[1]
+        srv.RequestHandlerClass.allowed_hosts = {f"127.0.0.1:{port}"}
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def post(path, body=None):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+                c.request("POST", path, json.dumps(body or {}),
+                          {"Host": f"127.0.0.1:{port}", "Cookie": f"artstudio={TOKEN}", "Content-Type": "application/json"})
+                r = c.getresponse()
+                out = r.status, json.loads(r.read())
+                c.close()
+                return out
+
+            with patch("artstudio.service.pick_directory", return_value=str(chosen)):
+                st, res = post("/api/config/assets-local/pick", {"initial": ""})
+                self.assertEqual((st, res), (200, {"path": str(chosen), "cancelled": False}))
+
+            with patch("artstudio.service.pick_directory", return_value=None):
+                st, res = post("/api/config/assets-local/pick", {"initial": ""})
+                self.assertEqual((st, res), (200, {"path": "", "cancelled": True}))
+
+            with patch("artstudio.service.pick_directory",
+                       side_effect=StudioError("unavailable", code="folder_picker_unavailable")):
+                st, res = post("/api/config/assets-local/pick", {"initial": ""})
+                self.assertEqual((st, res["code"]), (400, "folder_picker_unavailable"))
+        finally:
+            srv.shutdown()
+
+    def test_cli_assets_local_flag(self):
+        import contextlib
+        from artstudio import cli
+        custom = self.tmp / "Drive Assets"
+        make_fixture_packs(custom / "packs")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli.main(["--workspace", str(self.tmp / "ws"), "--assets-local", str(custom), "packs", "list"])
+        self.assertIn(rc, (0, None))
+        lst = json.loads(buf.getvalue())
+        tiny = next(p for p in lst if p["id"] == "tiny-rpg")
+        self.assertTrue(tiny["available"])
+        self.assertEqual(Path(tiny["path"]), custom / "packs" / "tiny-rpg")
 
 
 @unittest.skipUnless((REAL / "tiny-rpg").is_dir() or (REAL / "pvfx-foundry").is_dir(), "real asset packs not installed")

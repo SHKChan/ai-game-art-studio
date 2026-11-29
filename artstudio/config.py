@@ -5,17 +5,43 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("artstudio")
+_ACTIVE_CFG: ContextVar[Config | None] = ContextVar("artstudio_active_cfg", default=None)
+_WRITABLE_KEYS = frozenset({"assets_local"})
 
 
 def default_workspace() -> Path:
     # Generated assets live outside the application source tree by default.
     return APP_ROOT / "workspace"
+
+
+def default_assets_local() -> Path:
+    return APP_ROOT / "assets_local"
+
+
+def clean_dir_path(raw: str | os.PathLike) -> Path:
+    """Normalise a user/env directory string without Path.resolve() (safe for virtual/cloud drives)."""
+    s = str(raw).strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
+        s = s[1:-1].strip()
+    return Path(os.path.abspath(os.path.expanduser(s)))
+
+
+def config_file_path(path: str | os.PathLike | None = None) -> Path:
+    if path:
+        return Path(path)
+    env_cfg = os.environ.get("ARTSTUDIO_CONFIG", "").strip()
+    if env_cfg:
+        return Path(env_cfg)
+    return APP_ROOT / "studio.config.json"
 
 
 @dataclass
@@ -31,6 +57,7 @@ class ComfyConfig:
 @dataclass
 class Config:
     workspace: str = ""
+    assets_local: str = ""
     host: str = "127.0.0.1"
     port: int = 8870
     ffmpeg_bin: str = ""
@@ -46,6 +73,20 @@ class Config:
     @property
     def workspace_path(self) -> Path:
         return Path(self.workspace).expanduser().resolve() if self.workspace else default_workspace()
+
+    @property
+    def assets_local_path(self) -> Path:
+        return clean_dir_path(self.assets_local) if self.assets_local.strip() else default_assets_local()
+
+    @property
+    def packs_path(self) -> Path:
+        env = os.environ.get("ARTSTUDIO_PACKS_DIR", "").strip()
+        return clean_dir_path(env) if env else self.assets_local_path / "packs"
+
+    @property
+    def charkit_path(self) -> Path:
+        env = os.environ.get("ARTSTUDIO_CHARKIT_DIR", "").strip()
+        return clean_dir_path(env) if env else self.assets_local_path / "craftpix-base"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -71,6 +112,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
     env = os.environ
     if env.get("ARTSTUDIO_WORKSPACE"):
         cfg.workspace = env["ARTSTUDIO_WORKSPACE"]
+    if env.get("ARTSTUDIO_ASSETS_LOCAL"):
+        cfg.assets_local = env["ARTSTUDIO_ASSETS_LOCAL"]
     if env.get("ARTSTUDIO_HOST"):
         cfg.host = env["ARTSTUDIO_HOST"]
     if env.get("ARTSTUDIO_PORT"):
@@ -86,6 +129,101 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
     if env.get("COMFYUI_TIMEOUT"):
         cfg.comfyui.job_timeout_s = float(env["COMFYUI_TIMEOUT"])
     return cfg
+
+
+@contextmanager
+def using_config(cfg: Config | None):
+    """Bind a Config to the current context so helper modules (e.g. charkit) resolve paths from it."""
+    token = _ACTIVE_CFG.set(cfg)
+    try:
+        yield
+    finally:
+        _ACTIVE_CFG.reset(token)
+
+
+def _read_config_assets_local() -> str:
+    p = config_file_path()
+    if not p.is_file():
+        return ""
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if isinstance(data, dict):
+        val = data.get("assets_local")
+        if isinstance(val, str):
+            return val.strip()
+    return ""
+
+
+def assets_local_dir(cfg: Config | None = None) -> Path:
+    """Resolve the active assets_local directory (cfg > ARTSTUDIO_ASSETS_LOCAL > config file > default)."""
+    active = cfg if cfg is not None else _ACTIVE_CFG.get()
+    if active is not None and active.assets_local.strip():
+        return active.assets_local_path
+    env = os.environ.get("ARTSTUDIO_ASSETS_LOCAL", "").strip()
+    if env:
+        return clean_dir_path(env)
+    if active is None:
+        from_file = _read_config_assets_local()
+        if from_file:
+            return clean_dir_path(from_file)
+    return default_assets_local()
+
+
+def save_config_fields(updates: dict, path: str | os.PathLike | None = None) -> Path:
+    """Update allowed keys in studio.config.json atomically and return the target path."""
+    from .util import StudioError, write_json
+    p = config_file_path(path)
+    data = {}
+    if p.is_file():
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise StudioError("Config file must be a JSON object", code="bad_request")
+    for k, v in updates.items():
+        if k in _WRITABLE_KEYS:
+            data[k] = v
+    write_json(p, data)
+    return p
+
+
+_TK_PICK_SCRIPT = (
+    "import sys, tkinter as tk, tkinter.filedialog as fd; "
+    "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
+    "p = fd.askdirectory(initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=True) or ''; "
+    "r.destroy(); sys.stdout.buffer.write(p.encode('utf-8'))"
+)
+
+
+def pick_directory(initial: str = "", title: str = "Select local assets folder") -> str | None:
+    """Open the native OS folder picker in a helper process and return the chosen path or None if cancelled."""
+    from .util import StudioError
+    init_dir = ""
+    if initial and isinstance(initial, str) and not any(ch in initial for ch in ("\x00", "\r", "\n")):
+        cand = clean_dir_path(initial)
+        if cand.is_dir():
+            init_dir = str(cand)
+        elif cand.parent.is_dir():
+            init_dir = str(cand.parent)
+    kw = {"capture_output": True, "timeout": 300}
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        res = subprocess.run([sys.executable, "-c", _TK_PICK_SCRIPT, init_dir, title], **kw)
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError as e:
+        raise StudioError(
+            "System folder picker is unavailable on this machine; paste the folder path instead.",
+            code="folder_picker_unavailable",
+        ) from e
+    if res.returncode != 0:
+        raise StudioError(
+            "System folder picker is unavailable on this machine; paste the folder path instead.",
+            code="folder_picker_unavailable",
+        )
+    chosen = res.stdout.decode("utf-8", "replace").strip()
+    return os.path.normpath(chosen) if chosen else None
 
 
 def find_ffmpeg(cfg: Config) -> str | None:
