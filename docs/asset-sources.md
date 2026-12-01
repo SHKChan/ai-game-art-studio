@@ -10,7 +10,9 @@ keeps a small **link** per asset, and the frames are a cache that exists only wh
 | `owned` — generated, Pixel Forge, imported own files, edited copies | `projects/<pid>/assets/<aid>/` (manifest + frames) | unchanged |
 | `linked` — an item of a mounted source | `projects/<pid>/links/<aid>.json` (source_id, item_id, options, fingerprint, name, tags, status) | hidden from every list, search, UI and agent; the frame cache `<workspace>/cache/linked/<pid>/<aid>/` is deleted |
 
-Plug the source back in and the linked assets reappear (the cache is rebuilt from the source). Characters created from
+Plug the source back in and the linked assets reappear: listings show them at once (without frames, `"cache":
+"pending"`) and a background job (`materialize_links`) rebuilds the caches; opening one asset builds its cache
+immediately. Caches keep no version history. Characters created from
 a source carry `source_id` and are hidden the same way. Backups skip `cache/`.
 
 Linked assets are **read-only** (`linked_readonly`): tags, name and review status may change (kept in the link

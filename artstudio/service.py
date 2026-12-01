@@ -55,10 +55,12 @@ class Studio:
             "reference_candidates": self._job_reference_candidates,
             "import_pack": self._job_import_pack,
             "char3d_run": self._job_char3d_run,
+            "materialize_links": self._job_materialize_links,
         }, workers=workers)
         self._char3d = None
         self.ws.link_mounted = self._link_mounted
         self.ws.link_materialize = self._materialize_link
+        self.ws.link_materialize_async = self._materialize_links_async
         self.ws.source_mounted = self._source_mounted
 
     @property
@@ -270,11 +272,16 @@ class Studio:
 
     # ------------------------------------------------------------------ Asset sources (mounted third-party art)
     def _source_mounted(self, source_id: str) -> bool:
+        """Mounted check used for every linked asset / character in a listing: one folder scan per 2 s per location."""
+        import time
         from .assets import sources as src
-        try:
-            return src.get(source_id, self.cfg).mounted
-        except StudioError:
-            return False
+        key = (str(self.cfg.assets_local_path), os.environ.get("ARTSTUDIO_PACKS_DIR", ""),
+               os.environ.get("ARTSTUDIO_ASSETS_LOCAL", ""), os.environ.get("ARTSTUDIO_CHARKIT_DIR", ""))
+        c = getattr(self, "_mount_cache", None)
+        if not c or c[0] != key or time.time() - c[1] > 2:
+            c = (key, time.time(), {s.id for s in src.sources(self.cfg)})
+            self._mount_cache = c
+        return source_id in c[2]
 
     def _link_mounted(self, link: dict) -> bool:
         return self._source_mounted(link["source_id"])
@@ -320,6 +327,35 @@ class Studio:
         cache = self.ws.linked_cache_dir(link["project_id"], link["id"])
         shutil.rmtree(cache, ignore_errors=True)
         self._pack_asset(link["project_id"], s, it, opts, link.get("character_id"), aid=link["id"])
+
+    def _materialize_links_async(self, pid: str) -> None:
+        """Queue one background job per project that rebuilds missing linked-asset caches."""
+        import threading
+        lock = self.__dict__.setdefault("_mat_lock", threading.Lock())
+        with lock:
+            pending = self.__dict__.setdefault("_mat_pending", set())
+            if pid in pending:
+                return
+            pending.add(pid)
+        self.jobs.submit("materialize_links", {}, project_id=pid, label="prepare linked pack assets")
+
+    def _job_materialize_links(self, p, ctx, budget, job):
+        pid = job["project_id"]
+        try:
+            links = [l for l in self.ws.list_links(pid)
+                     if not (self.ws.linked_cache_dir(pid, l["id"]) / "asset.json").is_file() and self._link_mounted(l)]
+            done, failed = 0, {}
+            for i, l in enumerate(links):
+                ctx.check_cancel()
+                ctx.progress(i / max(1, len(links)), f"{l.get('name') or l['item_id']} ({i + 1}/{len(links)})")
+                try:
+                    self._materialize_link(l)
+                    done += 1
+                except (StudioError, OSError, ValueError) as e:
+                    failed[l["id"]] = str(e)
+            return {"materialized": done, "failed": failed}
+        finally:
+            self.__dict__.get("_mat_pending", set()).discard(pid)
 
     def import_pack(self, pid: str, pack: str, item_ids: list[str] | None = None, *, tags=None, query: str | None = None,
                     options: dict | None = None, force: bool = False, link: bool = True, ctx=None) -> dict:

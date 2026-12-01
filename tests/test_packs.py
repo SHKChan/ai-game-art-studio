@@ -170,6 +170,8 @@ class PackFixtureTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = temp_workspace()
         cls.old = os.environ.get("ARTSTUDIO_PACKS_DIR")
+        cls.old_al = os.environ.get("ARTSTUDIO_ASSETS_LOCAL")
+        os.environ["ARTSTUDIO_ASSETS_LOCAL"] = str(cls.tmp / "assets_local")   # not the developer's real folder
         os.environ["ARTSTUDIO_PACKS_DIR"] = str(make_fixture_packs(cls.tmp / "packs"))
         cls.s = studio(cls.tmp / "ws")
         cls.pid = cls.s.ws.create_project("Packs")["id"]
@@ -180,6 +182,10 @@ class PackFixtureTests(unittest.TestCase):
             os.environ.pop("ARTSTUDIO_PACKS_DIR", None)
         else:
             os.environ["ARTSTUDIO_PACKS_DIR"] = cls.old
+        if cls.old_al is None:
+            os.environ.pop("ARTSTUDIO_ASSETS_LOCAL", None)
+        else:
+            os.environ["ARTSTUDIO_ASSETS_LOCAL"] = cls.old_al
         cleanup(cls.tmp)
 
     def test_listing_and_tag_filter(self):

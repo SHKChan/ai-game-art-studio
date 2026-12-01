@@ -46,6 +46,7 @@ class Workspace:
     # Set by the Studio: link_mounted(link) -> bool, link_materialize(link) -> None (rebuild the cache).
     link_mounted = None
     link_materialize = None
+    link_materialize_async = None   # link_materialize_async(pid) -> queue a background rebuild of missing caches
     source_mounted = None   # source_mounted(source_id) -> bool (hides characters made from an unmounted source)
 
     def __init__(self, root: Path):
@@ -326,6 +327,13 @@ class Workspace:
         return own
 
     # ---------- linked assets (references to mounted sources; no frames in the project) ----------
+    def _is_cache(self, d: Path) -> bool:
+        try:
+            Path(d).resolve().relative_to((self.root / "cache").resolve())
+            return True
+        except ValueError:
+            return False
+
     def link_path(self, pid: str, aid: str) -> Path:
         return safe_join(self.project_dir(pid), "links", check_id(aid, "asset id") + ".json")
 
@@ -352,6 +360,9 @@ class Workspace:
                                   code="source_unmounted")
             return None
         if not (cache / "asset.json").is_file():
+            if not strict and self.link_materialize_async is not None:
+                self.link_materialize_async(pid)          # listings never block on rebuilding hundreds of caches
+                return self._link_placeholder(link)
             if self.link_materialize is None:
                 if strict:
                     raise StudioError(f"Linked asset {aid} has no materialiser", code="source_unmounted")
@@ -366,6 +377,17 @@ class Workspace:
         a["ownership"] = "linked"
         a["link"] = {k: link.get(k) for k in ("source_id", "item_id", "options", "fingerprint")}
         return a
+
+    @staticmethod
+    def _link_placeholder(link: dict) -> dict:
+        """Listing entry for a linked asset whose frame cache is still being built (no `animation` yet)."""
+        return {"schema_version": SCHEMA_VERSION, "id": link["id"], "type": link.get("type") or "other",
+                "name": link.get("name") or link["item_id"], "project_id": link["project_id"],
+                "character_id": link.get("character_id"), "art_style": "pixel", "tags": link.get("tags", []),
+                "provider": {"id": "pack", "kind": "import", "is_test_fixture": False}, "status": link.get("status") or "draft",
+                "versions": [], "created_at": link.get("created_at") or 0, "updated_at": link.get("updated_at") or 0,
+                "ownership": "linked", "cache": "pending",
+                "link": {k: link.get(k) for k in ("source_id", "item_id", "options", "fingerprint")}}
 
     def require_owned(self, a: dict) -> None:
         if a.get("ownership") == "linked":
@@ -433,8 +455,8 @@ class Workspace:
                 link.update(name=a["name"], tags=normalize_tags(a.get("tags")), status=a.get("status"),
                             character_id=a.get("character_id"), manual=(a.get("qa") or {}).get("manual"))
                 self.save_link(link)
-            if snapshot_note is not None:
-                self._snapshot(a, d, snapshot_note)
+            if snapshot_note is not None and a.get("ownership") != "linked" and not self._is_cache(d):
+                self._snapshot(a, d, snapshot_note)     # caches of linked assets keep no version history
             a["updated_at"] = now()
             a["tags"] = normalize_tags(a.get("tags"))   # English-only search tags
             require_valid(a, "asset")

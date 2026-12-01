@@ -24,6 +24,8 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
     or ignore it (`.artstudio-ignore`) — UI cards in Asset Import → Asset packs, CLI `assets use-template|describe|ignore`
     (human-only). Installers write the template themselves. `craftpix-base` is a normal mounted source: the Character
     Kit finds it by capability, not by folder name.
+  - Linked-asset caches are rebuilt by a background job (`materialize_links`); listings never block on it. Mount
+    checks are cached for 2 s per listing.
   - Ops → CLI `artstudio assets sources|search|show|link|fork|migrate` and HTTP `/api/ops/*`; `migrate --confirm` is
     human-only. Manifest fields `ownership`, `link`, `derived_from` (asset schema, additive).
 - **3D character pipeline, phase P1** (`artstudio/char3d/`, docs/char3d-pipeline.md): the owner's concept → four-view →
