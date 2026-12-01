@@ -22,6 +22,7 @@ class Param:
     help: str = ""
     choices: tuple | None = None
     default: Any = None
+    human_only: bool = False   # setting this param (truthy) is a human decision
 
 
 @dataclass
@@ -99,6 +100,51 @@ OPS: list[Op] = [
                                   a.get("note") or "", a.get("annotations")),
        human_only=True, mcp=False),
 ]
+# ---------------------------------------------------------------- asset manager (P2)
+def _sources(s, a):
+    from .assets import sources as src
+    lst = src.sources(s.cfg, mounted_only=not a.get("all"))
+    return {"sources": [x.describe() for x in lst],
+            "note": "only mounted sources are listed" if not a.get("all") else "includes unmounted sources with install hints"}
+
+
+def _search(s, a):
+    from .assets import index
+    return index.search(s, a.get("project"), tags=a.get("tags"), type=a.get("type"), source=a.get("source"),
+                        character=a.get("character"), status=a.get("status"), ownership=a.get("ownership"),
+                        query=a.get("query"), include_source_items=bool(a.get("source_items")), limit=a.get("limit") or 200)
+
+
+def _asset_get(s, a):
+    from .assets import index
+    x = s.ws.get_asset(a["project"], a["asset"])
+    return {"summary": index.summary(x), "manifest": x, "dir": str(s.ws.asset_dir(a["project"], a["asset"]))}
+
+
+OPS += [
+    Op("source_list", ("assets", "sources"), "Mounted asset sources under assets_local (licence, adapter, item count).",
+       [Param("all", "bool", help="also list known sources that are not mounted, with install hints")], _sources),
+    Op("asset_search", ("assets", "search"), "Search owned + linked assets by tags / type / source / character / status.",
+       [Param("project"), Param("tags", "list", help="every tag must match (English)"), Param("type"), Param("source"),
+        Param("character"), Param("status"), Param("ownership", choices=("owned", "linked")), Param("query"),
+        Param("source_items", "bool", help="also list items of mounted sources not added to the project yet"),
+        Param("limit", "int")], _search),
+    Op("asset_get", ("assets", "show"), "One asset: summary, full manifest and its folder.",
+       [P_PROJECT, Param("asset", required=True)], _asset_get),
+    Op("asset_link", ("assets", "link"), "Add mounted source items to a project as linked assets (no frames copied).",
+       [P_PROJECT, Param("source", required=True), Param("items", "list"), Param("tags", "list"), Param("query"),
+        Param("options", "json"), Param("copy", "bool", help="owned copy instead (redistributable sources only)")],
+       lambda s, a: s.import_pack(a["project"], a["source"], a.get("items"), tags=a.get("tags"), query=a.get("query"),
+                                  options=a.get("options"), link=not a.get("copy"))),
+    Op("asset_fork", ("assets", "fork"), "Editable owned copy of a linked asset (records derived_from).",
+       [P_PROJECT, Param("asset", required=True), Param("name")],
+       lambda s, a: s.fork_asset(a["project"], a["asset"], a.get("name"))),
+    Op("assets_migrate_links", ("assets", "migrate"),
+       "Turn pack items copied into a project (before 0.10) into links; copied frames go to the workspace trash. "
+       "Without --confirm only reports. HUMAN ONLY with --confirm.",
+       [P_PROJECT, Param("confirm", "bool", human_only=True)],
+       lambda s, a: s.migrate_pack_links(a["project"], bool(a.get("confirm")))),
+]
 BY_NAME = {o.name: o for o in OPS}
 
 
@@ -115,6 +161,8 @@ def coerce(op: Op, raw: dict) -> dict:
             continue
         if p.type == "int":
             v = int(v)
+        elif p.type == "list" and isinstance(v, list) and len(v) == 1 and isinstance(v[0], str) and "," in v[0]:
+            v = [x for x in v[0].split(",") if x]
         elif p.type == "bool":
             v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
         elif p.type == "json" and isinstance(v, str):
@@ -137,12 +185,17 @@ def call(studio, name: str, raw: dict, *, human: bool = False):
     if op.human_only and not human:
         raise StudioError(f"{name} is a human decision (use the studio UI, or the CLI with --i-am-human)",
                           code="human_only")
-    return op.handler(studio, coerce(op, raw))
+    args = coerce(op, raw)
+    for p in op.params:
+        if p.human_only and args.get(p.name) and not human:
+            raise StudioError(f"{name} --{p.name} is a human decision (studio UI, or the CLI with --i-am-human)",
+                              code="human_only")
+    return op.handler(studio, args)
 
 
 def describe(include_human: bool = True) -> list[dict]:
     return [{"name": o.name, "cli": " ".join(o.cli), "summary": o.summary, "human_only": o.human_only, "mcp": o.mcp,
-             "params": [{"name": p.name, "type": p.type, "required": p.required, "help": p.help,
+             "params": [{"name": p.name, "type": p.type, "required": p.required, "help": p.help, "human_only": p.human_only,
                          **({"choices": list(p.choices)} if p.choices else {}),
                          **({"default": p.default} if p.default is not None else {})} for p in o.params]}
             for o in OPS if include_human or not o.human_only]
@@ -154,7 +207,8 @@ def add_cli(sub) -> None:
     for op in OPS:
         g, cmd = op.cli
         if g not in groups:
-            gp = sub.add_parser(g, help="3D character pipeline (concept -> 3D -> sprites) with review gates")
+            gp = sub.add_parser(g, help={"char3d": "3D character pipeline (concept -> 3D -> sprites) with review gates",
+                                         "assets": "asset manager: mounted sources, owned + linked assets"}.get(g, g))
             groups[g] = gp.add_subparsers(dest="op_cmd", required=True)
         sp = groups[g].add_parser(cmd, help=op.summary, description=op.summary)
         sp.set_defaults(op_name=op.name)
@@ -167,7 +221,7 @@ def add_cli(sub) -> None:
                 sp.add_argument(flag, nargs="*", **kw)
             else:
                 sp.add_argument(flag, required=p.required, choices=p.choices, **kw)
-        if op.human_only:
+        if op.human_only or any(p.human_only for p in op.params):
             sp.add_argument("--i-am-human", action="store_true", dest="op_human",
                             help="confirm that a person made this decision (agents must not set this)")
 

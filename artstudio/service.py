@@ -57,6 +57,9 @@ class Studio:
             "char3d_run": self._job_char3d_run,
         }, workers=workers)
         self._char3d = None
+        self.ws.link_mounted = self._link_mounted
+        self.ws.link_materialize = self._materialize_link
+        self.ws.source_mounted = self._source_mounted
 
     @property
     def char3d(self):
@@ -265,22 +268,81 @@ class Studio:
                                       character_id=character_id, template=template, source_file=path, source_rects=rects,
                                       origin=origin, processing_note={"import": steps})
 
-    # ------------------------------------------------------------------ Asset packs (local third-party art)
-    def import_pack(self, pid: str, pack: str, item_ids: list[str] | None = None, *, tags=None, query: str | None = None,
-                    options: dict | None = None, force: bool = False, ctx=None) -> dict:
-        """Import items of an installed asset pack as assets (exact cells, pack timing, English search tags).
-        Characters get a character record (side view) and their actions are linked to it. Items already imported into
-        this project are skipped unless `force`."""
-        from . import packs
+    # ------------------------------------------------------------------ Asset sources (mounted third-party art)
+    def _source_mounted(self, source_id: str) -> bool:
+        from .assets import sources as src
+        try:
+            return src.get(source_id, self.cfg).mounted
+        except StudioError:
+            return False
+
+    def _link_mounted(self, link: dict) -> bool:
+        return self._source_mounted(link["source_id"])
+
+    def _pack_asset(self, pid: str, s, it: dict, opts: dict, cid: str | None, aid: str | None = None) -> dict:
+        """Create the asset for one source item (owned copy, or the cache of a linked asset when aid is a link)."""
+        from .assets import sources as src
         from .util import slug
-        m = packs.get_pack(pack)
-        if not m.available(packs.pack_root(pack, cfg=self.cfg)):
-            raise StudioError(f"Asset pack {pack} is not installed. Run: python scripts/setup_asset_packs.py <zip>", code="pack_missing")
-        opts = packs._opts(pack, options)
-        lst = packs.items(pack, opts, tags=tags, query=query, cfg=self.cfg)
+        d = src.load(s, it, opts)
+        piv = list(d["pivot"])
+        params = {"mode": "pixel", "anchor": "source", "padding": 0, "canvas": list(d["canvas"]), "pivot": piv,
+                  "source_pivot": piv, "binary_alpha": bool(d.get("binary_alpha", False))}
+        a = create_animation_asset(
+            self.ws, pid, it["name"], d["frames"], anim_name=d.get("anim_name") or slug(it["id"].split("/")[-1]),
+            direction=d.get("direction", "none"), mode="pixel", params=params,
+            provider={"id": "pack", "kind": "import", "is_test_fixture": False,
+                      "details": {"pack": s.id, "item": it["id"], "license": s.license}},
+            character_id=cid, source_file=None if aid else d.get("source_file"), source_rects=d.get("source_rects"),
+            origin="imported", asset_type=it["type"], loop=bool(d.get("loop")), events=[], tags=it["tags"],
+            processing_note={"import": {"kind": "pack", "pack": s.id, "pack_item": it["id"], "options": opts}}, aid=aid)
+        anim = a["animation"]
+        anim["loop"]["hold_last"] = bool(d.get("hold_last", False))
+        anim["loop"]["ping_pong"] = bool(d.get("ping_pong", False))
+        if d.get("full_bleed"):
+            anim["full_bleed"] = True
+        anim["soft_alpha"] = not params["binary_alpha"]      # glows / shadows kept as drawn
+        anim["blank_frames_ok"] = True                       # pauses are part of the pack's timing
+        anim["source_cells"] = True                          # cells kept exactly as the pack cut them
+        for k, v in (d.get("extra") or {}).items():
+            a[k] = v
+        if aid:
+            a["ownership"] = "linked"
+        a = self.ws.save_asset(a)
+        check_asset(self.ws, a)
+        return a
+
+    def _materialize_link(self, link: dict) -> None:
+        """Rebuild the frame cache of a linked asset from its (mounted) source item."""
+        from .assets import sources as src
+        s = src.get(link["source_id"], self.cfg, require_mounted=True)
+        opts = src.options(s, link.get("options"))
+        it = src.find_item(s, link["item_id"], opts)
+        cache = self.ws.linked_cache_dir(link["project_id"], link["id"])
+        shutil.rmtree(cache, ignore_errors=True)
+        self._pack_asset(link["project_id"], s, it, opts, link.get("character_id"), aid=link["id"])
+
+    def import_pack(self, pid: str, pack: str, item_ids: list[str] | None = None, *, tags=None, query: str | None = None,
+                    options: dict | None = None, force: bool = False, link: bool = True, ctx=None) -> dict:
+        """Add items of a mounted source to a project. Default: **linked** (a reference; frames are a cache outside the
+        project, hidden while the source is unmounted). link=False stores an owned copy — only for redistributable
+        sources. Characters get a character record (tagged with the source) and their actions are linked to it.
+        Items already in the project are skipped unless `force`."""
+        from .assets import sources as src
+        from .util import slug
+        s = src.get(pack, self.cfg)
+        if s.adapter == "layered_character":
+            raise StudioError(f"{pack} is a generator base, not an importable pack", code="bad_request")
+        if not s.mounted:
+            raise StudioError(f"Asset pack {pack} is not installed. Run: python scripts/setup_asset_packs.py <zip>",
+                              code="pack_missing")
+        if not link and not s.redistributable:
+            raise StudioError(f"{pack} may not be redistributed, so it can only be linked, not copied into a project",
+                              code="not_redistributable")
+        opts = src.options(s, options)
+        lst = src.items(s, opts, tags=tags, query=query)
         if item_ids:
             want = list(dict.fromkeys(item_ids))
-            by_id = {i["id"]: i for i in lst} if not (tags or query) else {i["id"]: i for i in packs.items(pack, opts, cfg=self.cfg)}
+            by_id = {i["id"]: i for i in (lst if not (tags or query) else src.items(s, opts))}
             missing = [i for i in want if i not in by_id]
             if missing:
                 raise StudioError(f"Unknown items in {pack}: {missing}")
@@ -289,10 +351,12 @@ class Studio:
             raise StudioError("No pack items match the filter")
         existing = {}
         for a in self.ws.list_assets(pid):
+            if (a.get("link") or {}).get("source_id") == pack:
+                existing[a["link"]["item_id"]] = a["id"]
             imp = (a.get("processing") or {}).get("import") or {}
-            if imp.get("pack") == pack and a.get("animation"):   # an interrupted import (no frames yet) does not count
-                existing[imp.get("pack_item")] = a["id"]
-        chars = {c["name"]: c for c in self.ws.list_characters(pid)}
+            if imp.get("pack") == pack and a.get("animation") and a.get("ownership") != "linked":
+                existing[imp.get("pack_item")] = a["id"]   # an interrupted import (no frames yet) does not count
+        chars = {c["name"]: c for c in self.ws.list_characters(pid, include_unmounted=True)}
         done, skipped, made_chars = [], [], []
         for n, it in enumerate(lst):
             if ctx:
@@ -307,38 +371,89 @@ class Studio:
                 c = chars.get(ch["name"])
                 if c is None:
                     c = self.ws.create_character(pid, ch["name"], direction_mode="side2", description=ch.get("description", ""),
-                                                 visual_style=f"{m.TITLE} — {m.LICENSE_NOTE}", camera="side")
+                                                 visual_style=f"{s.title} — {s.license}", camera="side")
+                    c["source_id"] = s.id
+                    write_json(self.ws.char_dir(pid, c["id"]) / "character.json", c)
                     chars[ch["name"]] = c
                     made_chars.append(c["id"])
                 cid = c["id"]
-            d = packs.load(it, opts, cfg=self.cfg)
-            piv = list(d["pivot"])
-            params = {"mode": "pixel", "anchor": "source", "padding": 0, "canvas": list(d["canvas"]), "pivot": piv,
-                      "source_pivot": piv, "binary_alpha": bool(d.get("binary_alpha", False))}
-            a = create_animation_asset(
-                self.ws, pid, it["name"], d["frames"], anim_name=d.get("anim_name") or slug(it["id"].split("/")[-1]),
-                direction=d.get("direction", "none"), mode="pixel", params=params,
-                provider={"id": "pack", "kind": "import", "is_test_fixture": False,
-                          "details": {"pack": pack, "item": it["id"], "license": m.LICENSE_NOTE}},
-                character_id=cid, source_file=d.get("source_file"), source_rects=d.get("source_rects"), origin="imported",
-                asset_type=it["type"], loop=bool(d.get("loop")), events=[], tags=it["tags"],
-                processing_note={"import": {"kind": "pack", "pack": pack, "pack_item": it["id"], "options": opts}})
-            anim = a["animation"]
-            anim["loop"]["hold_last"] = bool(d.get("hold_last", False))
-            anim["loop"]["ping_pong"] = bool(d.get("ping_pong", False))
-            if d.get("full_bleed"):
-                anim["full_bleed"] = True
-            anim["soft_alpha"] = not params["binary_alpha"]      # glows / shadows kept as drawn
-            anim["blank_frames_ok"] = True                       # pauses are part of the pack's timing
-            anim["source_cells"] = True                          # cells kept exactly as the pack cut them
-            for k, v in (d.get("extra") or {}).items():
-                a[k] = v
-            a = self.ws.save_asset(a)
-            check_asset(self.ws, a)
-            done.append(a["id"])
+            if link:
+                aid = slug(it["name"]) + "-" + new_id()[:6]
+                rec = {"schema": "link/1", "id": aid, "project_id": pid, "source_id": s.id, "item_id": it["id"],
+                       "options": opts, "fingerprint": src.fingerprint(s, it), "name": it["name"], "type": it["type"],
+                       "tags": it["tags"], "character_id": cid, "status": "draft", "created_at": now()}
+                self.ws.save_link(rec)
+                try:
+                    self._pack_asset(pid, s, it, opts, cid, aid=aid)
+                except Exception:
+                    self.ws.link_path(pid, aid).unlink(missing_ok=True)
+                    raise
+                done.append(aid)
+            else:
+                done.append(self._pack_asset(pid, s, it, opts, cid)["id"])
         if ctx:
-            ctx.progress(1.0, f"{pack}: imported {len(done)}, skipped {len(skipped)}")
-        return {"pack": pack, "imported": done, "skipped": skipped, "characters": made_chars}
+            ctx.progress(1.0, f"{pack}: added {len(done)}, skipped {len(skipped)}")
+        return {"pack": pack, "imported": done, "skipped": skipped, "characters": made_chars,
+                "ownership": "linked" if link else "owned"}
+
+    def fork_asset(self, pid: str, aid: str, name: str | None = None) -> dict:
+        """Editable (owned) copy of a linked asset; the copy records derived_from and keeps the source licence note."""
+        a = self.ws.get_asset(pid, aid)
+        if a.get("ownership") != "linked":
+            raise StudioError(f"{aid} is already an owned asset", code="bad_request")
+        from .util import slug
+        new = slug(name or a["name"]) + "-" + new_id()[:6]
+        dst = self.ws.project_dir(pid) / "assets" / new
+        shutil.copytree(self.ws.linked_cache_dir(pid, aid), dst, ignore=shutil.ignore_patterns("versions"))
+        (dst / "versions").mkdir(exist_ok=True)
+        b = dict(a, id=new, name=name or f"{a['name']} (edit)", versions=[], ownership="owned",
+                 derived_from={"asset_id": aid, **a["link"], "at": now()})
+        b.pop("link", None)
+        write_json(dst / "asset.json", b)
+        return self.ws.save_asset(b, snapshot_note=f"editable copy of linked {aid}")
+
+    def migrate_pack_links(self, pid: str, confirm: bool = False) -> dict:
+        """Turn owned copies of pack items (made before 0.10) into links; the copied frames go to the workspace trash.
+        Without confirm this only reports what would change."""
+        from .assets import sources as src
+        plan = []
+        for a in self.ws.list_assets(pid):
+            imp = (a.get("processing") or {}).get("import") or {}
+            if a.get("ownership") == "linked" or imp.get("kind") != "pack":
+                continue
+            edited = any(v.get("note") not in ("created",) for v in a.get("versions", []))
+            plan.append({"asset_id": a["id"], "source_id": imp.get("pack"), "item_id": imp.get("pack_item"),
+                         "name": a["name"], "edited": edited,
+                         "mounted": self._source_mounted(imp.get("pack") or "")})
+        todo = [x for x in plan if not x["edited"]]
+        if not confirm:
+            return {"project": pid, "would_link": [x["asset_id"] for x in todo],
+                    "kept_owned_edited": [x["asset_id"] for x in plan if x["edited"]], "confirm": False}
+        moved = []
+        for x in todo:
+            a = self.ws.get_asset(pid, x["asset_id"])
+            imp = a["processing"]["import"]
+            rec = {"schema": "link/1", "id": a["id"], "project_id": pid, "source_id": imp["pack"], "item_id": imp["pack_item"],
+                   "options": imp.get("options") or {}, "fingerprint": None, "name": a["name"], "type": a["type"],
+                   "tags": a.get("tags", []), "character_id": a.get("character_id"), "status": a.get("status"),
+                   "manual": (a.get("qa") or {}).get("manual"), "created_at": a.get("created_at"), "migrated_at": now()}
+            if x["mounted"]:
+                s = src.get(imp["pack"], self.cfg)
+                try:
+                    rec["fingerprint"] = src.fingerprint(s, src.find_item(s, imp["pack_item"], rec["options"]))
+                except StudioError:
+                    pass
+            self.ws.delete_asset(pid, a["id"])          # moves the copied frames to <workspace>/tmp/trash
+            self.ws.save_link(rec)
+            moved.append(a["id"])
+        for c in self.ws.list_characters(pid, include_unmounted=True):
+            vs = c.get("visual_style", "")
+            for s in src.discover(self.cfg).values():
+                if not c.get("source_id") and s.title and vs.startswith(s.title + " — "):
+                    c["source_id"] = s.id
+                    write_json(self.ws.char_dir(pid, c["id"]) / "character.json", c)
+        return {"project": pid, "linked": moved, "kept_owned_edited": [x["asset_id"] for x in plan if x["edited"]],
+                "confirm": True}
 
     def retag(self, pid: str) -> dict:
         """Add the current tags to existing assets: builder tags for Pixel Forge assets, item tags for pack imports.
@@ -351,9 +466,10 @@ class Studio:
             extra = []
             if proc.get("builder"):
                 extra = builder_tags(proc["builder"], proc.get("params"))
-            elif imp.get("kind") == "pack":
+            elif a.get("ownership") == "linked" or imp.get("kind") == "pack":
+                lk = a.get("link") or {"source_id": imp.get("pack"), "item_id": imp.get("pack_item"), "options": imp.get("options")}
                 try:
-                    extra = packs.find_item(imp["pack"], imp["pack_item"], imp.get("options"), cfg=self.cfg)["tags"]
+                    extra = packs.find_item(lk["source_id"], lk["item_id"], lk.get("options"), cfg=self.cfg)["tags"]
                 except StudioError:
                     extra = []
             new = list(dict.fromkeys(list(a.get("tags") or []) + extra))

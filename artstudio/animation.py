@@ -78,7 +78,8 @@ def create_animation_asset(ws: Workspace, pid: str, name: str, frames, *, anim_n
                            template: str | None = None, source_file: Path | None = None,
                            source_rects: list | None = None, origin: str = "imported", asset_type: str = "animation",
                            loop: bool | None = None, events: list | None = None, durations: list | None = None,
-                           prompt: dict | None = None, processing_note: dict | None = None, tags=None) -> dict:
+                           prompt: dict | None = None, processing_note: dict | None = None, tags=None,
+                           aid: str | None = None) -> dict:
     frames = _canon_frames(frames)
     if not frames:
         raise StudioError("No frames")
@@ -88,7 +89,7 @@ def create_animation_asset(ws: Workspace, pid: str, name: str, frames, *, anim_n
     if tpl.get("airborne") and "airborne" not in params:
         params["airborne"] = [i for i in tpl["airborne"] if i < len(frames)]
     provider = provider or {"id": "external", "kind": "import"}
-    a = ws.new_asset(pid, asset_type, name, mode, provider, character_id=character_id, prompt=prompt, tags=tags or [],
+    a = ws.new_asset(pid, asset_type, name, mode, provider, character_id=character_id, prompt=prompt, tags=tags or [], aid=aid,
                      processing={"normalize": {}, **(processing_note or {})})
     d = ws.asset_dir(pid, a["id"])
     (d / "frames_src").mkdir(exist_ok=True)
@@ -158,6 +159,7 @@ def load_frames(ws: Workspace, a: dict, include_rejected: bool = False) -> list[
 
 def reprocess(ws: Workspace, a: dict, params: dict) -> dict:
     """Re-run normalisation from preserved source frames (reproducible, reversible via versions)."""
+    ws.require_owned(a)
     anim = a["animation"]
     base = dict(a["processing"].get("normalize", {}).get("params", {}))
     base.update(params or {})
@@ -187,6 +189,7 @@ def reprocess(ws: Workspace, a: dict, params: dict) -> dict:
 
 def edit_frames(ws: Workspace, a: dict, op: str, **kw) -> dict:
     """Frame operations: reorder, duplicate, delete, duration, durations, reject, restore, loop, pivot, events, phase."""
+    ws.require_owned(a)
     anim = a["animation"]
     fr = anim["frames"]
     d = ws.asset_dir(a["project_id"], a["id"])
@@ -296,6 +299,7 @@ def replace_frame(ws: Workspace, a: dict, index: int, image: Image.Image, origin
                   generation: dict | None = None, reprocess_group: bool = True) -> dict:
     """Manual replacement / selective regeneration result. The new source frame is placed with the
     group's existing scale and anchor policy (never re-fitted on its own)."""
+    ws.require_owned(a)
     fr = a["animation"]["frames"]
     if not 0 <= index < len(fr):
         raise StudioError("Frame index out of range")
@@ -316,6 +320,7 @@ def replace_frame(ws: Workspace, a: dict, index: int, image: Image.Image, origin
 def add_layer(ws: Workspace, a: dict, layer_asset_id: str, role: str = "effect", offset=(0, 0), z: int = 1,
               start_ms: int = 0, anchor_to_event: str | None = None, name: str | None = None, event_offset_ms: int = 0) -> dict:
     """Attach an independently-timed layer (e.g. procedural effect) to a character animation."""
+    ws.require_owned(a)
     other = ws.get_asset(a["project_id"], layer_asset_id)
     if "animation" not in other:
         raise StudioError("Layer asset must be an animation")
@@ -376,6 +381,7 @@ def apply_patch(d: Path, base: Image.Image, patch: dict, pivot) -> Image.Image:
 
 def save_frame_edits(ws: Workspace, a: dict, edits: list[dict]) -> dict:
     """edits: [{"index": i, "image": PIL RGBA at canvas size}]. Stores the difference to the base frame as a patch."""
+    ws.require_owned(a)
     anim = a["animation"]
     fr = anim["frames"]
     d = ws.asset_dir(a["project_id"], a["id"])
@@ -421,6 +427,7 @@ def save_frame_edits(ws: Workspace, a: dict, edits: list[dict]) -> dict:
 
 
 def clear_patch(ws: Workspace, a: dict, index: int) -> dict:
+    ws.require_owned(a)
     fr = a["animation"]["frames"]
     f = fr[int(index)]
     d = ws.asset_dir(a["project_id"], a["id"])

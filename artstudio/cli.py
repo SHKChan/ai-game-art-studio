@@ -220,6 +220,7 @@ def build_parser():
     pk.add_argument("--item", action="append", default=[], help="import only these item ids")
     pk.add_argument("--options", default="{}", help='pack options JSON, e.g. {"tier":"strict"} or {"shadows":false}')
     pk.add_argument("--force", action="store_true", help="import again even if already in the project")
+    pk.add_argument("--copy", action="store_true", help="store an owned copy instead of a link (redistributable packs only)")
 
     from .ops import add_cli
     add_cli(sub)  # artstudio char3d <create|status|submit|run|rerun|profile|queue|show|review|health>
@@ -289,8 +290,9 @@ def _run(args, cfg, Studio):
         return _j(s.status())
     if a.cmd == "builders":
         from .animation import template_info
-        from .procedural import BUILDERS
-        return _j({"builders": {k: {"description": b.DESCRIPTION, "params": b.PARAMS} for k, b in BUILDERS.items()}, "animation_templates": template_info()})
+        from .procedural import available_builders
+        return _j({"builders": {k: {"description": b.DESCRIPTION, "params": b.PARAMS} for k, b in available_builders(s.cfg).items()},
+                   "animation_templates": template_info()})
     if a.cmd == "project":
         if a.action == "list":
             return _j(s.ws.list_projects())
@@ -412,7 +414,8 @@ def _run(args, cfg, Studio):
                        "items": [{k: i[k] for k in ("id", "name", "type", "group", "frames", "tags")} for i in lst]})
         if not a.project:
             raise StudioError("--project is required")
-        return _j(s.import_pack(a.project, a.pack, a.item or None, tags=a.tag, query=a.query, options=opts, force=a.force, ctx=_ctx()))
+        return _j(s.import_pack(a.project, a.pack, a.item or None, tags=a.tag, query=a.query, options=opts, force=a.force,
+                                link=not a.copy, ctx=_ctx()))
     if a.cmd == "knight-sample":
         cid = a.character or s.ws.create_character(a.project, "Knight (sample)", "side2", "pixel")["id"]
         return _j({"character_id": cid, "assets": [x["id"] for x in s.import_knight_sample(a.project, cid, a.actions)]})

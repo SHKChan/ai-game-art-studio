@@ -34,9 +34,13 @@ Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion St
 | ComfyUI provider + workflow library + mock service | mock-tested | ComfyTests (ok, missing model/nodes, invalid values, failure, timeout, WS disconnect, cancel, unreachable) |
 | Proof of concept | done (offline parts) | deliverables/poc/POC_REPORT.json |
 | 3D character pipeline P1 (`artstudio/char3d`): gated state machine, reviews, Blender / Python-tool / ComfyUI runners, owner scripts + vendored blender-skills, op table → CLI `char3d` + HTTP `/api/ops` | offline-tested (state machine, owner's Python tools, review flow) / **test-double only for Blender and Pixal3D** | tests/test_char3d.py (10): full G1→G4→library flow with rework of one action (others stay approved), resubmit invalidates downstream, Blender missing / failing, human-only approval, profile options, health, ComfyRunner upload→prompt→download against mock. Owner's `prepare_multiview_inputs`, `postprocess_pixel_seq`, `verify_idle_walk_sync` ran for real on synthetic fixtures (scipy 1.15). **Real Blender 5.3 + ComfyUI not run** (P6) |
+| Asset manager P2 (`artstudio/assets`): source descriptors + generic adapters, linked vs owned assets (frame cache outside the project, hidden + deleted while unmounted), fork, migration, AssetIndex, builder `REQUIRES_SOURCES`, ops `assets *` | offline-tested | tests/test_sources.py (8): mount state, link has no frames in project, unplug → assets/characters/sources/search empty and cache deleted, replug restores, read-only + fork, copy only if redistributable, user `source.json` (image_folder), index filters, migration (dry run, human-only confirm, frames to trash), backup skips cache. Real packs: items identical to the old modules (tiny-rpg 26, dungeon 24, pvfx 253; ids/tags compared). `assets migrate --project asset-library` dry run on the PC workspace: 303 assets would link, 0 edited — **not executed** (owner decision) |
 | Stage B | **not run** | needs the ComfyUI PC |
 
 ## Commands executed (results read)
+
+- 2026-12-01 P2: every test module run separately → 151 tests OK (adds test_sources 8; test_packs 20 still pass with
+  linked imports).
 
 - 2026-12-01 (device VM, Python 3.10, scipy 1.15 installed with `pip install --user scipy`): every test module run
   separately with `python3 -m unittest <module>` → 143 tests OK (test_char3d 10, test_core 22, test_encoding 2,

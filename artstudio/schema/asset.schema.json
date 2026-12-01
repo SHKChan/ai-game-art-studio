@@ -14,6 +14,9 @@
     "character_id": {"type": ["string", "null"]},
     "art_style": {"enum": ["pixel", "hd"]},
     "tags": {"type": "array", "items": {"type": "string", "maxLength": 40}},
+    "ownership": {"enum": ["owned", "linked"], "description": "absent = owned. linked: reference to a mounted source item; frames are a cache outside the project"},
+    "link": {"type": "object", "required": ["source_id", "item_id"], "properties": {"source_id": {"type": "string"}, "item_id": {"type": "string"}, "options": {"type": "object"}, "fingerprint": {"type": ["string", "null"]}}},
+    "derived_from": {"type": "object", "description": "owned copy made from a linked asset", "properties": {"asset_id": {"type": "string"}, "source_id": {"type": "string"}, "item_id": {"type": "string"}}},
     "provider": {
       "type": "object",
       "required": ["id"],

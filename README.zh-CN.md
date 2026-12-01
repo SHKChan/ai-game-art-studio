@@ -186,6 +186,7 @@ python -m artstudio animate generate --project my-rpg --character <角色ID> --p
 python scripts/setup_asset_packs.py <素材包.zip> …                                      # 安装下载的素材包（不进 git）
 python -m artstudio packs items --pack pvfx-foundry --tag spell --tag fire               # 按标签浏览素材包
 python -m artstudio packs import --project my-rpg --pack tiny-rpg                        # Soldier / Orc / Demon / Blood Monster
+python -m artstudio assets search --tags spell fire --source-items                    # 搜索自有 + 链接资源；素材包只链接、不复制（docs/asset-sources.md）
 python -m artstudio draw my_gem.jsonl --project my-rpg --name "红宝石" --type icon
 python -m artstudio generate --project my-rpg --provider comfyui --workflow sd-image-to-image --character hero --template walk --direction east --prompt-language zh-CN --params '{"checkpoint":"<文件>.safetensors"}'
 python -m artstudio export --project my-rpg --assets <素材ID…> --formats atlas cocos gif json zip

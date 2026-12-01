@@ -1,0 +1,159 @@
+{
+  "id": "pvfx-foundry",
+  "title": "PVFX Foundry effects",
+  "description": "253 pixel effects: elemental spells, melee skills, hits, explosions, status auras, projectiles, ambient loops, UI feedback.",
+  "license": "CC0 1.0 (sprite sheets, manifests and pack.json) — free to use, modify and redistribute.",
+  "redistributable": true,
+  "adapter": "effect_frames",
+  "root": {
+    "base": "packs",
+    "dir": "pvfx-foundry"
+  },
+  "install": "python scripts/setup_asset_packs.py pvfx-foundry.zip",
+  "options": {
+    "tier": {
+      "type": "string",
+      "enum": [
+        "lit",
+        "strict"
+      ],
+      "default": "lit",
+      "label": "Style tier"
+    },
+    "variants": {
+      "type": "boolean",
+      "default": false,
+      "label": "Include colour variants"
+    }
+  },
+  "kinds": [
+    "effect",
+    "ui"
+  ],
+  "config": {
+    "magic": [
+      "arcane",
+      "fire",
+      "holy",
+      "ice",
+      "lightning",
+      "nature",
+      "shadow",
+      "water",
+      "wind"
+    ],
+    "category_tags": {
+      "fire": [
+        "fire"
+      ],
+      "ice": [
+        "ice",
+        "frost"
+      ],
+      "lightning": [
+        "lightning",
+        "electric",
+        "thunder"
+      ],
+      "holy": [
+        "holy",
+        "light"
+      ],
+      "shadow": [
+        "shadow",
+        "dark"
+      ],
+      "arcane": [
+        "arcane"
+      ],
+      "nature": [
+        "nature",
+        "earth"
+      ],
+      "water": [
+        "water"
+      ],
+      "wind": [
+        "wind",
+        "air"
+      ],
+      "melee": [
+        "skill",
+        "melee",
+        "physical",
+        "attack"
+      ],
+      "impacts": [
+        "hit",
+        "impact"
+      ],
+      "explosions": [
+        "explosion",
+        "aoe"
+      ],
+      "projectiles": [
+        "projectile"
+      ],
+      "status": [
+        "status"
+      ],
+      "smoke": [
+        "smoke"
+      ],
+      "ambient": [
+        "ambient",
+        "scenery",
+        "environment"
+      ],
+      "scifi": [
+        "scifi"
+      ],
+      "ui": [
+        "ui",
+        "feedback"
+      ]
+    },
+    "drop_tags": [
+      "flagship"
+    ],
+    "synonyms": {
+      "heal": [
+        "support",
+        "restore"
+      ],
+      "buff": [
+        "support"
+      ],
+      "debuff": [
+        "control"
+      ],
+      "cast": [
+        "skill",
+        "spell"
+      ],
+      "dark": [
+        "shadow"
+      ],
+      "poison": [
+        "toxic"
+      ],
+      "explosion": [
+        "aoe"
+      ],
+      "shockwave": [
+        "aoe"
+      ],
+      "beam": [
+        "attack"
+      ],
+      "slash": [
+        "skill",
+        "melee"
+      ],
+      "projectile": [
+        "attack"
+      ]
+    },
+    "pack_tag": "pvfx"
+  }
+}

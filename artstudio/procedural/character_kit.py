@@ -15,6 +15,7 @@ from ._ui import emit
 DESCRIPTION = ("4-direction base character (Craftpix pack) — plain or as knight / mage / ranger / priest / berserker / "
                "necromancer / skeleton; 13 actions + bow attack, spell cast, summon rise. Needs the local base pack.")
 ASSET_TYPE = "animation"
+REQUIRES_SOURCES = ("craftpix-base",)   # hidden in Pixel Forge / for agents while the base pack is not mounted
 GROUP = "Characters"
 FACINGS = {"front": "front", "left": "side_left", "right": "side_right", "rear": "back"}
 PARAMS = {"preset": {"type": "string", "default": "knight", "enum": list(PRESETS)},

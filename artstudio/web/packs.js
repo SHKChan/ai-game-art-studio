@@ -18,7 +18,8 @@ const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== n
 export async function renderPackBrowser(box) {
   if (!P.packs) {
     const data = await api('/api/packs');
-    P.packs = data.packs;
+    P.packs = data.packs;               // mounted sources only
+    P.unmounted = data.unmounted || [];
     P.cfg = data.assets_local || null;
   }
   if (!P.pack) P.pack = (P.packs.find(p => p.available) || P.packs[0])?.id;
@@ -64,7 +65,11 @@ export async function renderPackBrowser(box) {
         !P.cfg.exists ? el('span', { class: 'muted' }, 'Folder does not exist yet.') : null,
         P.cfg.packs_override ? el('span', { class: 'muted' }, 'Overridden by ARTSTUDIO_PACKS_DIR.') : null));
   }
-  if (!pack) return;
+  if (!pack) {
+    box.append(el('div', { class: 'warnbox' }, 'No asset packs are mounted in the local assets folder. Added pack assets stay hidden until the pack is back.'));
+    for (const u of P.unmounted || []) box.append(el('p', { class: 'small muted', 'data-no-i18n': '' }, `${u.title}: ${u.install}`));
+    return;
+  }
   box.append(el('p', { class: 'small muted', 'data-no-i18n': '' }, pack.description), el('p', { class: 'small muted' }, el('b', {}, 'Licence: '), el('span', { 'data-no-i18n': '' }, pack.license)));
   if (!pack.available) {
     box.append(el('div', { class: 'warnbox' }, 'Not installed. Put the pack ZIP on this computer and run:'),

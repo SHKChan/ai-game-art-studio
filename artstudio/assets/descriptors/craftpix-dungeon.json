@@ -1,0 +1,480 @@
+{
+  "id": "craftpix-dungeon",
+  "title": "Pixel Dungeon (top-down)",
+  "description": "16 px dungeon walls/floor/water tilesets, torches, doors, chests, lever, spike trap and a sample map.",
+  "license": "Craftpix.net free licence: use in your games; do not redistribute or resell the art.",
+  "redistributable": false,
+  "adapter": "tiled_tmx",
+  "root": {
+    "base": "packs",
+    "dir": "craftpix-dungeon"
+  },
+  "install": "python scripts/setup_asset_packs.py craftpix-pixel-dungeon.zip",
+  "options": {},
+  "kinds": [
+    "tileset",
+    "environment"
+  ],
+  "config": {
+    "tile": 16,
+    "base_tags": [
+      "dungeon",
+      "top-down",
+      "pixel-art",
+      "craftpix",
+      "16px"
+    ],
+    "fingerprint": "PNG/walls_floor.png",
+    "tilesets": [
+      {
+        "key": "walls_floor",
+        "name": "Dungeon walls & floor",
+        "tags": [
+          "tileset",
+          "wall",
+          "floor",
+          "stone",
+          "brick",
+          "autotile"
+        ]
+      },
+      {
+        "key": "decorative_cracks_walls",
+        "name": "Wall cracks",
+        "tags": [
+          "tileset",
+          "wall",
+          "crack",
+          "decoration",
+          "damaged"
+        ]
+      },
+      {
+        "key": "decorative_cracks_floor",
+        "name": "Floor cracks",
+        "tags": [
+          "tileset",
+          "floor",
+          "crack",
+          "decoration",
+          "damaged"
+        ]
+      },
+      {
+        "key": "Water_coasts_animation",
+        "name": "Water & coasts",
+        "tags": [
+          "tileset",
+          "water",
+          "coast",
+          "pool",
+          "liquid",
+          "animated-tiles"
+        ]
+      },
+      {
+        "key": "decorative_cracks_coasts_animation",
+        "name": "Coast cracks",
+        "tags": [
+          "tileset",
+          "water",
+          "coast",
+          "crack",
+          "decoration",
+          "animated-tiles"
+        ]
+      },
+      {
+        "key": "water_detilazation_v2",
+        "name": "Water details",
+        "tags": [
+          "tileset",
+          "water",
+          "ripple",
+          "decoration",
+          "animated-tiles"
+        ]
+      },
+      {
+        "key": "Objects",
+        "name": "Dungeon props",
+        "tags": [
+          "tileset",
+          "props",
+          "prop",
+          "crate",
+          "barrel",
+          "chest",
+          "ladder",
+          "stairs",
+          "key",
+          "gold",
+          "treasure",
+          "vase",
+          "shield",
+          "furniture"
+        ]
+      },
+      {
+        "key": "trap_animation",
+        "name": "Spike trap tiles",
+        "tags": [
+          "tileset",
+          "trap",
+          "spikes",
+          "hazard",
+          "animated-tiles"
+        ]
+      }
+    ],
+    "props": [
+      {
+        "id": "candle-flame",
+        "name": "Candle flame",
+        "sheet": "fire_animation",
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 48,
+        "frames": 6,
+        "dx": 0,
+        "dy": 48,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "candle",
+          "fire",
+          "light"
+        ]
+      },
+      {
+        "id": "torch",
+        "name": "Torch",
+        "sheet": "fire_animation",
+        "x": 32,
+        "y": 0,
+        "w": 48,
+        "h": 48,
+        "frames": 6,
+        "dx": 0,
+        "dy": 48,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "torch",
+          "fire",
+          "light"
+        ]
+      },
+      {
+        "id": "brazier-large",
+        "name": "Large brazier",
+        "sheet": "fire_animation",
+        "x": 80,
+        "y": 0,
+        "w": 48,
+        "h": 48,
+        "frames": 6,
+        "dx": 0,
+        "dy": 48,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "brazier",
+          "fire",
+          "light",
+          "campfire"
+        ]
+      },
+      {
+        "id": "brazier",
+        "name": "Brazier",
+        "sheet": "fire_animation",
+        "x": 128,
+        "y": 0,
+        "w": 48,
+        "h": 48,
+        "frames": 6,
+        "dx": 0,
+        "dy": 48,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "brazier",
+          "fire",
+          "light"
+        ]
+      },
+      {
+        "id": "candles-three",
+        "name": "Candles (three)",
+        "sheet": "fire_animation2",
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32,
+        "frames": 6,
+        "dx": 0,
+        "dy": 32,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "candle",
+          "fire",
+          "light"
+        ]
+      },
+      {
+        "id": "candles-two",
+        "name": "Candles (two)",
+        "sheet": "fire_animation2",
+        "x": 32,
+        "y": 0,
+        "w": 32,
+        "h": 32,
+        "frames": 6,
+        "dx": 0,
+        "dy": 32,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "candle",
+          "fire",
+          "light"
+        ]
+      },
+      {
+        "id": "candle",
+        "name": "Candle",
+        "sheet": "fire_animation2",
+        "x": 64,
+        "y": 0,
+        "w": 32,
+        "h": 32,
+        "frames": 6,
+        "dx": 0,
+        "dy": 32,
+        "ms": 150,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": false,
+        "tags": [
+          "candle",
+          "fire",
+          "light"
+        ]
+      },
+      {
+        "id": "iron-gate",
+        "name": "Iron gate (opening)",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32,
+        "frames": 5,
+        "dx": 32,
+        "dy": 0,
+        "ms": 120,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "door",
+          "gate",
+          "iron",
+          "bars",
+          "open"
+        ]
+      },
+      {
+        "id": "wooden-door",
+        "name": "Wooden door (opening)",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 32,
+        "w": 32,
+        "h": 32,
+        "frames": 5,
+        "dx": 32,
+        "dy": 0,
+        "ms": 120,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "door",
+          "wood",
+          "open"
+        ]
+      },
+      {
+        "id": "iron-gate-dark",
+        "name": "Iron gate, dark (opening)",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 64,
+        "w": 32,
+        "h": 32,
+        "frames": 5,
+        "dx": 32,
+        "dy": 0,
+        "ms": 120,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "door",
+          "gate",
+          "iron",
+          "bars",
+          "open",
+          "dark"
+        ]
+      },
+      {
+        "id": "wooden-door-dark",
+        "name": "Wooden door, dark (opening)",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 96,
+        "w": 32,
+        "h": 32,
+        "frames": 5,
+        "dx": 32,
+        "dy": 0,
+        "ms": 120,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "door",
+          "wood",
+          "open",
+          "dark"
+        ]
+      },
+      {
+        "id": "chest-open",
+        "name": "Treasure chest (opening)",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 128,
+        "w": 32,
+        "h": 32,
+        "frames": 5,
+        "dx": 32,
+        "dy": 0,
+        "ms": 120,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "chest",
+          "treasure",
+          "gold",
+          "loot",
+          "open",
+          "container"
+        ]
+      },
+      {
+        "id": "chest-small",
+        "name": "Small chest",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 160,
+        "w": 32,
+        "h": 16,
+        "frames": 5,
+        "dx": 32,
+        "dy": 0,
+        "ms": 120,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "chest",
+          "loot",
+          "container"
+        ]
+      },
+      {
+        "id": "lever",
+        "name": "Lever",
+        "sheet": "doors_lever_chest_animation",
+        "x": 0,
+        "y": 176,
+        "w": 16,
+        "h": 16,
+        "frames": 5,
+        "dx": 16,
+        "dy": 0,
+        "ms": 100,
+        "loop": false,
+        "hold_last": true,
+        "ping_pong": false,
+        "tags": [
+          "lever",
+          "switch",
+          "puzzle",
+          "interactive"
+        ]
+      },
+      {
+        "id": "spike-trap",
+        "name": "Spike trap",
+        "sheet": "trap_animation",
+        "x": 96,
+        "y": 48,
+        "w": 16,
+        "h": 32,
+        "frames": 5,
+        "dx": 0,
+        "dy": 80,
+        "ms": 120,
+        "loop": true,
+        "hold_last": false,
+        "ping_pong": true,
+        "tags": [
+          "trap",
+          "spikes",
+          "hazard"
+        ]
+      }
+    ],
+    "scenes": [
+      {
+        "id": "dungeon1",
+        "name": "Dungeon sample map",
+        "file": "Tiled_files/Dungeon1.tmx",
+        "tags": [
+          "scene",
+          "scenery",
+          "environment",
+          "map",
+          "level",
+          "room",
+          "water",
+          "pool",
+          "torch",
+          "animated",
+          "loop",
+          "tiled"
+        ]
+      }
+    ]
+  }
+}

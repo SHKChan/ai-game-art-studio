@@ -92,9 +92,10 @@ def api_providers(s, h, m, q, body):
 
 @route("GET", r"/api/templates")
 def api_templates(s, h, m, q, body):
-    from ..procedural import BUILDERS
+    from ..procedural import available_builders
     return {"animations": template_info(),
-            "builders": {k: {"description": b.DESCRIPTION, "params": b.PARAMS, "asset_type": b.ASSET_TYPE} for k, b in BUILDERS.items()}}
+            "builders": {k: {"description": b.DESCRIPTION, "params": b.PARAMS, "asset_type": b.ASSET_TYPE}
+                         for k, b in available_builders(s.cfg).items()}}
 
 
 @route("GET", r"/api/projects")
@@ -394,7 +395,8 @@ def _default_loop(b) -> bool:
 
 @route("GET", r"/api/forge/builders")
 def api_forge_builders(s, h, m, q, body):
-    from ..procedural import BUILDERS
+    from ..procedural import available_builders
+    BUILDERS = available_builders(s.cfg)
     from ..procedural.edits import DEFAULTS
     group = {"effect": "Skills & effects", "icon": "Items & icons", "item": "Items & icons", "animation": "Items & icons",
              "environment": "Scenery"}
@@ -439,7 +441,9 @@ def api_pick_assets_local(s, h, m, q, body):
 @route("GET", r"/api/packs")
 def api_packs(s, h, m, q, body):
     from .. import packs
-    return {"packs": packs.list_packs(cfg=s.cfg), "assets_local": s.assets_local_info()}
+    allp = packs.list_packs(cfg=s.cfg)
+    return {"packs": [p for p in allp if p["mounted"]], "assets_local": s.assets_local_info(),
+            "unmounted": [{k: p[k] for k in ("id", "title", "install", "path")} for p in allp if not p["mounted"]]}
 
 
 @route("GET", r"/api/packs/(?P<pack>[a-z0-9_-]+)/items")
@@ -464,7 +468,8 @@ def api_pack_import(s, h, m, q, body):
     packs.get_pack(body["pack"])
     s.ws.get_project(m["pid"])
     params = {"pack": body["pack"], "items": body.get("items") or None, "tags": body.get("tags") or None,
-              "query": body.get("query") or None, "options": body.get("options") or {}, "force": bool(body.get("force"))}
+              "query": body.get("query") or None, "options": body.get("options") or {}, "force": bool(body.get("force")),
+              "link": not bool(body.get("copy"))}
     return s.jobs.submit("import_pack", params, project_id=m["pid"], label=f"import pack {body['pack']}")
 
 
@@ -752,6 +757,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise StudioError("bad area")
             if area == "engine":
                 f = safe_join(self.studio.ws.engine_home(pid), "documents", *parts[2:])
+            elif area == "assets":   # linked assets resolve to their frame cache (only while the source is mounted)
+                ws = self.studio.ws
+                if not (ws.project_dir(pid) / "assets" / parts[2]).exists() and ws.link_path(pid, parts[2]).is_file():
+                    ws.get_asset(pid, parts[2])
+                f = safe_join(ws.asset_dir(pid, parts[2]), *parts[3:]) if len(parts) > 3 else ws.asset_dir(pid, parts[2])
             else:
                 f = safe_join(self.studio.ws.project_dir(pid), area, *parts[2:])
         except StudioError:

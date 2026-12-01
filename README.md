@@ -220,6 +220,7 @@ python -m artstudio animate generate --project my-rpg --character <cid> --provid
 python scripts/setup_asset_packs.py <pack.zip> …                                        # install downloaded asset packs (git-ignored)
 python -m artstudio packs items --pack pvfx-foundry --tag spell --tag fire               # browse pack items by tag
 python -m artstudio packs import --project my-rpg --pack tiny-rpg                        # Soldier / Orc / Demon / Blood Monster
+python -m artstudio assets search --tags spell fire --source-items                    # owned + linked assets; packs are linked, never copied (docs/asset-sources.md)
 python -m artstudio draw my_gem.jsonl --project my-rpg --name "Red Gem" --type icon
 python -m artstudio import hero_walk.png --project my-rpg --opts '{"slicing":{"method":"grid","cols":8,"rows":1},"background":{"method":"auto"}}'
 python -m artstudio generate --project my-rpg --provider comfyui --workflow sd-image-to-image --character hero --template walk --direction east --params '{"checkpoint":"<file>.safetensors"}'

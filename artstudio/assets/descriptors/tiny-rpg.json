@@ -1,0 +1,170 @@
+{
+  "id": "tiny-rpg",
+  "title": "Tiny RPG Characters",
+  "description": "Soldier, Orc, Demon and Blood Monster — side-view 100×100 action strips (idle, walk, attacks, hurt, death).",
+  "license": "Zerie, Tiny RPG Character Asset Pack (free). Use in your games; do not redistribute the art.",
+  "redistributable": false,
+  "adapter": "character_strips",
+  "root": {
+    "base": "packs",
+    "dir": "tiny-rpg"
+  },
+  "install": "python scripts/setup_asset_packs.py tiny-rpg-01-soldier-orc.zip tiny-rpg-02-demon-blood-monster.zip",
+  "options": {
+    "shadows": {
+      "type": "boolean",
+      "default": true,
+      "label": "Include drop shadows"
+    }
+  },
+  "kinds": [
+    "character",
+    "animation",
+    "effect"
+  ],
+  "config": {
+    "cell": 100,
+    "frame_ms": 100,
+    "pack_tag": "tiny-rpg",
+    "extra_tags": [
+      "side-view",
+      "pixel-art",
+      "100px"
+    ],
+    "characters": {
+      "Soldier": {
+        "name": "Soldier",
+        "tags": [
+          "character",
+          "hero",
+          "human",
+          "humanoid",
+          "soldier",
+          "knight",
+          "melee",
+          "sword",
+          "bow",
+          "archer",
+          "ranged",
+          "armor",
+          "helmet"
+        ],
+        "description": "Helmeted soldier with sword and bow (Tiny RPG)."
+      },
+      "Orc": {
+        "name": "Orc",
+        "tags": [
+          "monster",
+          "enemy",
+          "orc",
+          "goblin",
+          "greenskin",
+          "humanoid",
+          "melee",
+          "axe",
+          "dungeon"
+        ],
+        "description": "Green orc with an axe (Tiny RPG)."
+      },
+      "Demon_A": {
+        "name": "Demon A",
+        "tags": [
+          "monster",
+          "enemy",
+          "demon",
+          "fiend",
+          "horned",
+          "melee",
+          "blade",
+          "dungeon",
+          "hell"
+        ],
+        "description": "Horned red demon with a curved blade (Tiny RPG)."
+      },
+      "Blood Monster_A": {
+        "name": "Blood Monster A",
+        "tags": [
+          "monster",
+          "enemy",
+          "blood",
+          "flesh",
+          "beast",
+          "creature",
+          "melee",
+          "claw",
+          "dungeon"
+        ],
+        "description": "Crimson blood beast with claws (Tiny RPG)."
+      }
+    },
+    "action_tags": {
+      "idle": [
+        "idle",
+        "loop"
+      ],
+      "walk": [
+        "walk",
+        "move",
+        "loop"
+      ],
+      "hurt": [
+        "hurt",
+        "hit",
+        "damage"
+      ],
+      "death": [
+        "death",
+        "die",
+        "ko"
+      ],
+      "attack01": [
+        "attack",
+        "melee"
+      ],
+      "attack02": [
+        "attack",
+        "melee"
+      ],
+      "attack03": [
+        "attack"
+      ]
+    },
+    "special_tags": {
+      "Soldier/attack03": [
+        "bow",
+        "ranged",
+        "shoot"
+      ],
+      "Soldier/attack01": [
+        "sword",
+        "slash"
+      ],
+      "Soldier/attack02": [
+        "sword",
+        "slash"
+      ],
+      "Orc/attack01": [
+        "axe",
+        "slash"
+      ],
+      "Orc/attack02": [
+        "axe",
+        "slash"
+      ],
+      "Demon_A/attack02": [
+        "claw",
+        "slash"
+      ],
+      "Blood Monster_A/attack02": [
+        "claw",
+        "dash"
+      ]
+    },
+    "looping": [
+      "idle",
+      "walk"
+    ],
+    "action_pattern": "^(?P<char>.+)_(?P<act>Idle|Walk|Hurt|Death|Attack\\d\\d)\\.png$",
+    "projectile": "Arrow(projectile)/Arrow01(100x100).png"
+  }
+}

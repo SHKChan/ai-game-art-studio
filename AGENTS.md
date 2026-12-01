@@ -144,9 +144,12 @@ python scripts/production_smoke_test.py --comfy URL --checkpoint FILE   # Stage 
 - **Tags**: English only, normalised on save (`artstudio/tagging.py`). A new builder **must** get an entry in
   `BUILDER_TAGS` (a test checks every builder): scenery words (`scenery`, `dungeon` …), monster words (`monster`,
   `enemy`), skill words (`skill`/`spell` + element + role). Use the vocabulary in docs/asset-packs.md before inventing one.
-- **Asset pack**: a module in `artstudio/packs/` (`items` / `load`), registered in `PACKS`, recognised by
-  `scripts/setup_asset_packs.py`, tested with a synthetic fixture pack in `tests/test_packs.py`. Pack art lives only in
-  `assets_local/packs/` (git-ignored); never commit non-redistributable art (Zerie, Craftpix).
+- **Asset pack / source**: a descriptor JSON (built-in: `artstudio/assets/descriptors/`; user: `source.json`) for a
+  generic adapter in `artstudio/assets/adapters/` — add an adapter only for a new *layout*, never per pack. Recognise
+  the ZIP in `scripts/setup_asset_packs.py`, test with synthetic fixtures (`tests/test_packs.py`, `tests/test_sources.py`).
+  Pack art lives only in `assets_local/` (git-ignored); never commit non-redistributable art (Zerie, Craftpix).
+  Pack items are added to projects as **links** (no frames in the project); see docs/asset-sources.md. Never run
+  `assets migrate --confirm --i-am-human` yourself — it is the owner's decision.
 - **Schema change**: bump the schema version, add a migration step in `Workspace.migrate`, update `docs/asset-schema.md`.
 
 ## Versioning and changelog

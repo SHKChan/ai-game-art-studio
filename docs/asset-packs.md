@@ -1,4 +1,6 @@
 # Asset packs and search tags
+> Since P2 the packs are *sources* with descriptors and generic adapters, and items are added to projects as
+> links — see [asset-sources.md](asset-sources.md).
 
 The studio can import third-party pixel-art packs that you have downloaded. The art stays on your computer in
 `assets_local/packs/`, which git ignores. Every imported item becomes a normal asset (frames, pivot, timing,

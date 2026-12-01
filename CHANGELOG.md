@@ -6,6 +6,19 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 ## [Unreleased]
 
 ### Added
+- **Asset manager, phase P2** (`artstudio/assets/`, docs/asset-sources.md): mounted **sources** (folder + descriptor:
+  id, title, licence, redistributable, adapter, config) replace the hard-coded pack modules; generic adapters
+  `image_folder`, `character_strips`, `tiled_tmx`, `effect_frames`, `layered_character` hold no pack names or tags
+  (moved to `artstudio/assets/descriptors/*.json`); user `source.json` folders under `assets_local/sources/` or
+  `assets_local/packs/` are picked up without code changes.
+  - **Linked assets**: adding pack items to a project now stores a link (`projects/<pid>/links/<aid>.json`); frames are a
+    cache under `<workspace>/cache/linked/`, deleted and hidden (assets, characters, search, UI, agents) while the
+    source is unplugged, restored when it is back. Linked assets are read-only; `assets fork` makes an owned copy with
+    `derived_from`. Owned copies (`--copy`) only for redistributable sources. Backups skip `cache/`.
+  - `AssetIndex` (`artstudio/assets/index.py`): one search over owned + linked (+ not-yet-added source items).
+  - Pixel Forge builders declare `REQUIRES_SOURCES`; Character Kit is hidden without `craftpix-base`.
+  - Ops → CLI `artstudio assets sources|search|show|link|fork|migrate` and HTTP `/api/ops/*`; `migrate --confirm` is
+    human-only. Manifest fields `ownership`, `link`, `derived_from` (asset schema, additive).
 - **3D character pipeline, phase P1** (`artstudio/char3d/`, docs/char3d-pipeline.md): the owner's concept → four-view →
   ComfyUI Pixal3D → Blender rig/NPR → sprite actions → 64 px pixel sprites pipeline, driven by a gated state machine
   (G1 four-view, G2 model, G3 one gate per action, G4 sprites; `pipeline.json` + append-only `reviews.jsonl`;
@@ -37,6 +50,10 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
   Drive for Desktop) via `studio.config.json` (`"assets_local"`), `ARTSTUDIO_ASSETS_LOCAL`, `--assets-local`,
   `start.ps1 -AssetsLocal`, `start.sh --assets-local`, or **Asset Import → Asset packs → Local assets folder**
   (`GET/POST /api/config/assets-local`). Setup/export scripts respect the configured location by default.
+
+### Changed
+- `artstudio/packs/` is now a compatibility layer over the source registry (tiny_rpg / dungeon / pvfx modules removed);
+  `GET /api/packs` lists mounted packs only (+ `unmounted` install hints).
 
 ### Fixed
 - **Windows atomic JSON writes** (`artstudio/util.py`): `write_json` now retries `os.replace` briefly on transient

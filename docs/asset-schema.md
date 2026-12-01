@@ -24,6 +24,10 @@ external JSON-Schema tool as well.
 
 ## Asset (key fields)
 
+- `ownership` (`owned` default | `linked`), `link` {source_id, item_id, options, fingerprint} on linked assets,
+  `derived_from` on owned copies of linked assets — see [asset-sources.md](asset-sources.md). Linked manifests are
+  materialised from `projects/<pid>/links/<aid>.json` into `cache/linked/` while the source is mounted.
+
 | field | meaning |
 |---|---|
 | `schema_version` | 1 |

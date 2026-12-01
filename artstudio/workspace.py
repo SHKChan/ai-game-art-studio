@@ -5,7 +5,10 @@ Layout (all JSON is atomic-written; binary art is plain PNG):
   <workspace>/studio.json
   <workspace>/projects/<pid>/project.json
   <workspace>/projects/<pid>/characters/<cid>/character.json   (+ masters/, candidates/)
-  <workspace>/projects/<pid>/assets/<aid>/asset.json           (+ source/, frames/, versions/)
+  <workspace>/projects/<pid>/assets/<aid>/asset.json           (+ source/, frames/, versions/)   owned assets
+  <workspace>/projects/<pid>/links/<aid>.json                  linked assets: reference to a mounted source item
+  <workspace>/cache/linked/<pid>/<aid>/                        materialised frames of a linked asset (cache, rebuilt
+                                                               from the source; deleted while it is not mounted)
   <workspace>/projects/<pid>/exports/<eid>/...
   <workspace>/projects/<pid>/engine/                            (pixel engine document store)
   <workspace>/jobs/<jid>.json
@@ -40,6 +43,11 @@ class Conflict(StudioError):
 
 
 class Workspace:
+    # Set by the Studio: link_mounted(link) -> bool, link_materialize(link) -> None (rebuild the cache).
+    link_mounted = None
+    link_materialize = None
+    source_mounted = None   # source_mounted(source_id) -> bool (hides characters made from an unmounted source)
+
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -70,7 +78,7 @@ class Workspace:
         with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
             for f in self.root.rglob("*"):
                 rel = f.relative_to(self.root)
-                if not f.is_file() or rel.parts[0] == "tmp" or ".store.lock" in f.name:
+                if not f.is_file() or rel.parts[0] in ("tmp", "cache") or ".store.lock" in f.name:
                     continue
                 if not include_exports and "exports" in rel.parts:
                     continue
@@ -197,8 +205,11 @@ class Workspace:
         write_json(d / "character.json", c)
         return c
 
-    def list_characters(self, pid: str) -> list[dict]:
-        return [read_json(f) for f in sorted((self.project_dir(pid) / "characters").glob("*/character.json"))]
+    def list_characters(self, pid: str, include_unmounted: bool = False) -> list[dict]:
+        out = [read_json(f) for f in sorted((self.project_dir(pid) / "characters").glob("*/character.json"))]
+        if include_unmounted or self.source_mounted is None:
+            return out
+        return [c for c in out if not c.get("source_id") or self.source_mounted(c["source_id"])]
 
     def get_character(self, pid: str, cid: str) -> dict:
         f = self.char_dir(pid, cid) / "character.json"
@@ -309,7 +320,57 @@ class Workspace:
 
     # ---------- assets ----------
     def asset_dir(self, pid: str, aid: str) -> Path:
-        return safe_join(self.project_dir(pid), "assets", check_id(aid, "asset id"))
+        own = safe_join(self.project_dir(pid), "assets", check_id(aid, "asset id"))
+        if not own.exists() and self.link_path(pid, aid).is_file():
+            return self.linked_cache_dir(pid, aid)
+        return own
+
+    # ---------- linked assets (references to mounted sources; no frames in the project) ----------
+    def link_path(self, pid: str, aid: str) -> Path:
+        return safe_join(self.project_dir(pid), "links", check_id(aid, "asset id") + ".json")
+
+    def linked_cache_dir(self, pid: str, aid: str) -> Path:
+        return safe_join(self.root / "cache" / "linked", check_id(pid, "project id"), check_id(aid, "asset id"))
+
+    def list_links(self, pid: str) -> list[dict]:
+        return [read_json(f) for f in sorted((self.project_dir(pid) / "links").glob("*.json"))]
+
+    def save_link(self, link: dict) -> dict:
+        link["updated_at"] = now()
+        write_json(self.link_path(link["project_id"], link["id"]), link)
+        return link
+
+    def _linked_asset(self, link: dict, strict: bool) -> dict | None:
+        """Materialised manifest of a linked asset, or None (strict=False) when its source is not mounted."""
+        pid, aid = link["project_id"], link["id"]
+        cache = self.linked_cache_dir(pid, aid)
+        if self.link_mounted is not None and not self.link_mounted(link):
+            if cache.exists():
+                shutil.rmtree(cache, ignore_errors=True)   # never keep copies of art whose source is gone
+            if strict:
+                raise StudioError(f"Linked asset {aid}: source {link['source_id']} is not mounted under assets_local",
+                                  code="source_unmounted")
+            return None
+        if not (cache / "asset.json").is_file():
+            if self.link_materialize is None:
+                if strict:
+                    raise StudioError(f"Linked asset {aid} has no materialiser", code="source_unmounted")
+                return None
+            self.link_materialize(link)
+        a = read_json(cache / "asset.json")
+        for k in ("name", "tags", "status", "character_id"):   # user metadata lives in the link record
+            if k in link:
+                a[k] = link[k]
+        if link.get("manual"):
+            a["qa"]["manual"] = link["manual"]
+        a["ownership"] = "linked"
+        a["link"] = {k: link.get(k) for k in ("source_id", "item_id", "options", "fingerprint")}
+        return a
+
+    def require_owned(self, a: dict) -> None:
+        if a.get("ownership") == "linked":
+            raise StudioError(f"{a['id']} is linked to source {a['link']['source_id']} and read-only; "
+                              "make an editable copy first (asset fork)", code="linked_readonly")
 
     def new_asset(self, pid: str, type_: str, name: str, art_style: str, provider: dict, **fields) -> dict:
         self.get_project(pid)
@@ -332,7 +393,10 @@ class Workspace:
         return a
 
     def get_asset(self, pid: str, aid: str) -> dict:
-        f = self.asset_dir(pid, aid) / "asset.json"
+        own = safe_join(self.project_dir(pid), "assets", check_id(aid, "asset id"))
+        if not own.exists() and self.link_path(pid, aid).is_file():
+            return self._linked_asset(read_json(self.link_path(pid, aid)), strict=True)
+        f = own / "asset.json"
         if not f.is_file():
             raise StudioError(f"Unknown asset {aid}")
         return read_json(f)
@@ -344,6 +408,17 @@ class Workspace:
             if (type_ and a["type"] != type_) or (character_id and a.get("character_id") != character_id):
                 continue
             out.append(a)
+        for link in self.list_links(pid):
+            if (type_ and link.get("type") != type_) or (character_id and link.get("character_id") != character_id):
+                continue
+            try:
+                a = self._linked_asset(link, strict=False)
+            except (StudioError, OSError, ValueError) as e:   # a broken source item must not hide the project
+                import logging
+                logging.getLogger("artstudio.assets").warning("linked asset %s unavailable: %s", link["id"], e)
+                continue
+            if a is not None:
+                out.append(a)
         return sorted(out, key=lambda a: a["updated_at"], reverse=True)
 
     def save_asset(self, a: dict, snapshot_note: str | None = None, expected_updated_at: float | None = None) -> dict:
@@ -353,6 +428,11 @@ class Workspace:
                 cur = read_json(d / "asset.json")
                 if abs(cur["updated_at"] - expected_updated_at) > 1e-6:
                     raise Conflict("Asset was modified elsewhere; reload before saving.")
+            if a.get("ownership") == "linked" and self.link_path(a["project_id"], a["id"]).is_file():
+                link = read_json(self.link_path(a["project_id"], a["id"]))
+                link.update(name=a["name"], tags=normalize_tags(a.get("tags")), status=a.get("status"),
+                            character_id=a.get("character_id"), manual=(a.get("qa") or {}).get("manual"))
+                self.save_link(link)
             if snapshot_note is not None:
                 self._snapshot(a, d, snapshot_note)
             a["updated_at"] = now()
@@ -390,6 +470,13 @@ class Workspace:
         return self.save_asset(old)
 
     def delete_asset(self, pid: str, aid: str) -> None:
+        own = safe_join(self.project_dir(pid), "assets", check_id(aid, "asset id"))
+        if not own.exists() and self.link_path(pid, aid).is_file():
+            trash = self.root / "tmp" / "trash" / f"{pid}--{aid}-{new_id()[:6]}.link.json"
+            trash.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(self.link_path(pid, aid)), str(trash))
+            shutil.rmtree(self.linked_cache_dir(pid, aid), ignore_errors=True)
+            return
         d = self.asset_dir(pid, aid)
         trash = self.root / "tmp" / "trash" / f"{pid}--{aid}-{new_id()[:6]}"
         trash.parent.mkdir(parents=True, exist_ok=True)
