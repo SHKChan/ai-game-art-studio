@@ -56,6 +56,30 @@ def _save_upload(studio, name: str, data: str) -> Path:
 
 
 # ------------------------------------------------------------------ API routes
+@route("GET", r"/api/ops")
+def api_ops(s, h, m, q, body):
+    from ..ops import describe
+    return {"ops": describe()}
+
+
+@route("POST", r"/api/ops/(?P<name>[a-z0-9_]+)")
+def api_op(s, h, m, q, body):
+    """Declarative ops (artstudio/ops.py). Path params accept {"name", "data": <data URL>} uploads.
+    Requests from the studio UI count as human decisions (approvals)."""
+    from ..ops import BY_NAME, call
+    op = BY_NAME.get(m["name"])
+    if not op:
+        raise StudioError(f"Unknown operation {m['name']}", code="bad_request")
+    raw = dict(body or {})
+    for p in op.params:
+        v = raw.get(p.name)
+        if p.type == "path" and isinstance(v, dict):
+            raw[p.name] = str(_save_upload(s, v.get("name", "upload.png"), v.get("data", "")))
+        elif p.type == "path" and v is not None:
+            raise StudioError(f"{p.name} must be an upload object {{name, data}}", code="bad_request")
+    return call(s, m["name"], raw, human=True)
+
+
 @route("GET", r"/api/status")
 def api_status(s, h, m, q, body):
     return {"version": __version__, **s.status()}

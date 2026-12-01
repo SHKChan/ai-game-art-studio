@@ -13,6 +13,13 @@ MIT License — Copyright (c) 2026 Marmik Shah
 - `tests/fixtures/showcase/{potion,slash,torch,cat,explosion}.gif`, `{potion,slash}.recipe` — showcase art, MIT.
 - Drawing guidance adapted into `skills/` and `docs/pixel-forge-guide.md`.
 
+## blender-skills — https://github.com/EL4CTEO/blender-skills (commit ab601e27a247c18773924188eb580f81c561b249)
+```
+MIT License — Copyright (c) 2026 EL4CTEO
+```
+Vendored unmodified (header added) in `artstudio/char3d/blender/vendor/`: `_bpyx.py`, `bind_mesh.py`, `rig_check.py`,
+`toon_setup.py`, `qa_check.py`; full licence text in `artstudio/char3d/blender/vendor/LICENSE`.
+
 ## Pixel Atelier — https://github.com/jinxingtaire/pixel-atelier (commit 15d199f68e6657af0873b3c950525c4bf28eed6f)
 ```
 MIT License — Copyright (c) 2026 Pixel Character Pipeline contributors

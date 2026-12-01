@@ -17,5 +17,16 @@
     "api_key_env": ""
   },
   "language": "en",
-  "prompt_language": "en"
+  "prompt_language": "en",
+  "blender_bin": "",
+  "char3d": {
+    "min_blender": "5.3",
+    "python_bin": "",
+    "comfy_vram_mode": "free_after",
+    "hd_size": 256,
+    "pixel_canvas": 64,
+    "blender_timeout_s": 3600,
+    "tool_timeout_s": 1800,
+    "comfy_timeout_s": 3600
+  }
 }

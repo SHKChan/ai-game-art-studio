@@ -54,7 +54,17 @@ class Studio:
             "batch_actions": self._job_batch_actions,
             "reference_candidates": self._job_reference_candidates,
             "import_pack": self._job_import_pack,
+            "char3d_run": self._job_char3d_run,
         }, workers=workers)
+        self._char3d = None
+
+    @property
+    def char3d(self):
+        """3D character pipeline (artstudio.char3d.Char3DService)."""
+        if self._char3d is None:
+            from .char3d import Char3DService
+            self._char3d = Char3DService(self)
+        return self._char3d
 
     # ------------------------------------------------------------------ Pixel Forge
     def procedural(self, pid: str, builder: str, params: dict | None = None, name: str | None = None,
@@ -961,6 +971,9 @@ class Studio:
         if not done and failed:
             raise GenerationError("All actions failed: " + "; ".join(f"{k}: {v}" for k, v in failed.items())[:1500], "execution_error")
         return {"asset_ids": done, "asset_id": done[-1] if done else None, "failed": failed, "budget_used": budget.used}
+
+    def _job_char3d_run(self, p, ctx, budget, job):
+        return self.char3d.run(job["project_id"], p["character_id"], ctx=ctx, budget=budget)
 
     def _job_batch_generate(self, p, ctx, budget, job):
         """p: {"items": [generate kwargs...]} — stops when the explicit budget is exhausted."""

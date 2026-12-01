@@ -118,6 +118,13 @@ the near-side weapon of a right-handed character is drawn over the face. Pivot =
 New assets don't need new code: an agent can write a call list and run `artstudio draw`. See
 [docs/pixel-forge-guide.md](docs/pixel-forge-guide.md).
 
+### 3D character pipeline (preview, P1)
+
+Concept image → clean four-view → ComfyUI Pixal3D model → Blender rig + NPR → 6 actions × 4 directions → 64 px pixel
+sprites, with four human review gates (four-view, model, each action, final sprites). Needs **Blender 5.3+**, ComfyUI
+with the Pixal3D models, and `pip install -e .[3d]`. Driven by agents through `python -m artstudio char3d ...`;
+see [docs/char3d-pipeline.md](docs/char3d-pipeline.md). Not yet run on real Blender / ComfyUI.
+
 ## Quick start
 
 Requirements: **Python 3.10+**. Optional: **ffmpeg** (video import), **ComfyUI** (AI generation).

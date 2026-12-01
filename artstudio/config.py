@@ -55,6 +55,19 @@ class ComfyConfig:
 
 
 @dataclass
+class Char3DConfig:
+    """3D character pipeline (Blender + ComfyUI Pixal3D). See docs/char3d-pipeline.md."""
+    min_blender: str = "5.3"
+    python_bin: str = ""            # Python for tools needing scipy (default: the studio's own interpreter)
+    comfy_vram_mode: str = "free_after"  # free_after: POST /free between 3D jobs (6 GB cards) | keep
+    hd_size: int = 256              # export_sprite_sequence --hd-size
+    pixel_canvas: int = 64          # --pixel-size (golden tier 64 px, ~58 px tall, engine scale 2)
+    blender_timeout_s: int = 3600
+    tool_timeout_s: int = 1800
+    comfy_timeout_s: int = 3600
+
+
+@dataclass
 class Config:
     workspace: str = ""
     assets_local: str = ""
@@ -69,6 +82,8 @@ class Config:
     prompt_language: str = "en"     # en | zh-CN — default generation prompt language
     codex_bin: str = ""             # path to the codex CLI (default: found on PATH, incl. codex.cmd on Windows)
     codex_timeout: int = 300        # seconds per Codex call (prompt writing / image generation)
+    blender_bin: str = ""           # Blender 5.3+ executable (3D pipeline); default: PATH / Program Files
+    char3d: Char3DConfig = field(default_factory=Char3DConfig)
 
     @property
     def workspace_path(self) -> Path:
@@ -94,10 +109,11 @@ class Config:
 
 def _merge(cfg: Config, data: dict) -> None:
     for k, v in data.items():
-        if k == "comfyui" and isinstance(v, dict):
+        if k in ("comfyui", "char3d") and isinstance(v, dict):
+            sub = getattr(cfg, k)
             for ck, cv in v.items():
-                if hasattr(cfg.comfyui, ck):
-                    setattr(cfg.comfyui, ck, cv)
+                if hasattr(sub, ck):
+                    setattr(sub, ck, cv)
         elif hasattr(cfg, k):
             setattr(cfg, k, v)
 
@@ -122,6 +138,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         cfg.ffmpeg_bin = env["ARTSTUDIO_FFMPEG"]
     if env.get("ARTSTUDIO_CODEX"):
         cfg.codex_bin = env["ARTSTUDIO_CODEX"]
+    if env.get("ARTSTUDIO_BLENDER"):
+        cfg.blender_bin = env["ARTSTUDIO_BLENDER"]
     if env.get("ARTSTUDIO_LANG"):
         cfg.language = env["ARTSTUDIO_LANG"]
     if env.get("COMFYUI_URL"):

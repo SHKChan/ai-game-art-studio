@@ -221,6 +221,9 @@ def build_parser():
     pk.add_argument("--options", default="{}", help='pack options JSON, e.g. {"tier":"strict"} or {"shadows":false}')
     pk.add_argument("--force", action="store_true", help="import again even if already in the project")
 
+    from .ops import add_cli
+    add_cli(sub)  # artstudio char3d <create|status|submit|run|rerun|profile|queue|show|review|health>
+
     ks = sub.add_parser("knight-sample", help="import the bundled knight sample as a character")
     ks.add_argument("--project", required=True)
     ks.add_argument("--character")
@@ -279,6 +282,9 @@ def _run(args, cfg, Studio):
         return 0
     s = Studio(cfg, workers=1, config_path=args.config)
     a = args
+    if getattr(a, "op_name", None):
+        from .ops import run_cli
+        return _j(run_cli(s, a))
     if a.cmd == "status":
         return _j(s.status())
     if a.cmd == "builders":

@@ -16,6 +16,11 @@ CODES = {
     "timeout": "生成超时", "unreachable": "无法连接 ComfyUI", "budget_exceeded": "已超出生成预算", "no_outputs": "没有可取回的输出",
     "bad_request": "请求无效", "invalid_path": "路径无效", "folder_picker_unavailable": "无法打开系统文件夹选择器，请手动输入路径", "engine_error": "像素引擎错误", "environment": "运行环境不符合要求", "sample_missing": "缺少示例素材",
     "not_procedural": "不是程序化素材", "pack_missing": "缺少本地素材包", "charkit_base_missing": "缺少 Craftpix 基础角色素材包（需本地解压到 assets_local/craftpix-base 或已配置的本地素材目录，不随仓库分发）", "document_missing": "找不到引擎文档（可回放配方重建）", "conflict": "数据已被其他操作修改，请刷新后重试",
+    "blender_missing": "未安装或未配置 Blender 5.3+（studio.config.json 的 blender_bin）", "blender_too_old": "Blender 版本过低，需要 5.3+",
+    "scipy_missing": "工作室的 Python 缺少 scipy（pip install -e .[3d]）", "python_missing": "找不到 char3d.python_bin 指定的 Python",
+    "step_failed": "流水线步骤执行失败（查看运行目录里的日志）", "bad_result": "流水线步骤没有产出预期文件", "script_missing": "缺少流水线脚本",
+    "char3d_missing": "该角色还没有 3D 流水线（先运行 char3d create）", "human_only": "这是人工决定：请在工作室界面操作，或在命令行加 --i-am-human",
+    "review_reason_required": "返工至少需要一个原因码或一个图上标注", "not_implemented": "该功能尚未实现",
 }
 
 # (regex on the English message, Chinese template using regex groups)

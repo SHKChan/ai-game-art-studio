@@ -67,6 +67,19 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
   `ARTSTUDIO_CODEX="<python> <abs path>/tests/fake_codex.py"`; that double is not art and must never ship as output.
 - Batch generation is job kind `batch_actions` and always has a budget (default = actions × (1 + retries)).
 
+## 3D character pipeline (char3d)
+
+- Read **docs/char3d-pipeline.md** first; the owner's SOP is docs/char3d/CONCEPT_TO_3D_PIPELINE.md (Reference-First
+  for any new weapon / action keyframes; clean four-view without black outlines).
+- Code: `artstudio/char3d/` (graph, pipeline state, service, runners), ops in `artstudio/ops.py` (CLI + HTTP + MCP from
+  one table — add capabilities there, never only in one surface).
+- The owner's scripts in `char3d/blender/` and `char3d/tools/` are kept as-is; change only paths/arguments and note it.
+  `blender/vendor/` is third-party MIT code: do not edit (re-vendor from upstream instead).
+- **Approvals are human decisions**: never call `char3d review --i-am-human` / `char3d_review` as an agent. Agents read
+  `char3d queue --status rejected`, apply `suggested_rerun`, then `char3d rerun`.
+- Tests use `tests/fake_blender.py` (ARTSTUDIO_BLENDER / `blender_bin`) and a stubbed Pixal3D call; their outputs are
+  fixtures. Real Blender 5.3 + ComfyUI runs happen only on the production PC.
+
 ## UI structure
 
 - Main nav: Home · Motion Studio · Pixel Forge · Asset Import · Library · Export. Expert tabs (Animation editor,

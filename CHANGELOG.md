@@ -6,6 +6,22 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 ## [Unreleased]
 
 ### Added
+- **3D character pipeline, phase P1** (`artstudio/char3d/`, docs/char3d-pipeline.md): the owner's concept → four-view →
+  ComfyUI Pixal3D → Blender rig/NPR → sprite actions → 64 px pixel sprites pipeline, driven by a gated state machine
+  (G1 four-view, G2 model, G3 one gate per action, G4 sprites; `pipeline.json` + append-only `reviews.jsonl`;
+  reruns mark only downstream nodes stale). Human-only approvals; reworks need reason codes / annotations and carry a
+  suggested rerun for the agent. Runners for Blender (fixed argv, timeout, cancel, log), the studio's Python (scipy
+  tools) and ComfyUI (upload / `/view` download, 1024→512 fallback, `/free`), one GPU lock.
+  - Owner scripts integrated with path changes only: `artstudio/char3d/blender/` (stylize_npr_pipeline,
+    assemble_and_rig, generic_humanoid_rig, generic_idle_anim, texture_refine, export_sprite_sequence) and
+    `artstudio/char3d/tools/` (prepare_multiview_inputs, postprocess_pixel_seq, verify_idle_walk_sync); Pixal3D prompts
+    in `comfy_prompts.py`; SOP copied to `docs/char3d/`; UI workflow to `workflows/comfyui/char3d/`.
+  - Vendored EL4CTEO/blender-skills @ ab601e2 (MIT): `_bpyx`, `bind_mesh`, `rig_check`, `toon_setup`, `qa_check`
+    (`artstudio/char3d/blender/vendor/`) — no more `~/.agents/skills` dependency.
+  - Declarative op table `artstudio/ops.py` → CLI `artstudio char3d create|submit|run|rerun|profile|queue|show|review|health`
+    and HTTP `GET /api/ops`, `POST /api/ops/<name>` (MCP next).
+  - Config: `blender_bin` / `ARTSTUDIO_BLENDER`, `char3d` block; optional extra `pip install -e .[3d]` (scipy).
+  - Tests: `tests/test_char3d.py` with the `tests/fake_blender.py` test double (fixtures only, never art).
 - **Dark-fantasy UI themes** (`artstudio/procedural/_ui.py`, `artstudio/web/i18n.js`): added `dark_gold` and
   `dark_ember` themes (deep slate-purple / ember-crimson fills with bronze-gold bevelled frames and L-corner brackets)
   across `ui_panel`, `ui_button`, `ui_bar`, and `ui_frame`.

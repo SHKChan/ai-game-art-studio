@@ -33,9 +33,18 @@ Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion St
 | Skill effects: heal, buff_aura, lightning_strike, shield_barrier, frost_nova, poison_cloud (+ colour variants, thickness) | offline-tested | PixelForgeTests (QA passed), test_forge variants; contact sheets inspected |
 | ComfyUI provider + workflow library + mock service | mock-tested | ComfyTests (ok, missing model/nodes, invalid values, failure, timeout, WS disconnect, cancel, unreachable) |
 | Proof of concept | done (offline parts) | deliverables/poc/POC_REPORT.json |
+| 3D character pipeline P1 (`artstudio/char3d`): gated state machine, reviews, Blender / Python-tool / ComfyUI runners, owner scripts + vendored blender-skills, op table → CLI `char3d` + HTTP `/api/ops` | offline-tested (state machine, owner's Python tools, review flow) / **test-double only for Blender and Pixal3D** | tests/test_char3d.py (10): full G1→G4→library flow with rework of one action (others stay approved), resubmit invalidates downstream, Blender missing / failing, human-only approval, profile options, health, ComfyRunner upload→prompt→download against mock. Owner's `prepare_multiview_inputs`, `postprocess_pixel_seq`, `verify_idle_walk_sync` ran for real on synthetic fixtures (scipy 1.15). **Real Blender 5.3 + ComfyUI not run** (P6) |
 | Stage B | **not run** | needs the ComfyUI PC |
 
 ## Commands executed (results read)
+
+- 2026-12-01 (device VM, Python 3.10, scipy 1.15 installed with `pip install --user scipy`): every test module run
+  separately with `python3 -m unittest <module>` → 143 tests OK (test_char3d 10, test_core 22, test_encoding 2,
+  test_engine 7, test_forge 7, test_actions 15, test_sprite_edit 5, test_spritepipe 14, test_jrpg_assets 9,
+  test_character_kit 10, test_packs 20, test_integration 22). `scripts/run_tests.py` in one call exceeds the VM's
+  3-minute command limit.
+- 3D pipeline next: P2 asset manager, P3 MCP + forge_redo, P4 UI, P5 profile de-hardcoding (texture_refine rules,
+  object names, staff_strike, single-action keyframes), P6 real Blender 5.3 + ComfyUI run on the production PC.
 
 - `python scripts/run_tests.py` → 63 tests OK (build sandbox, Python 3.13, before hero_shrine). Device VM results below.
 - `python tests/ui_playwright.py` → passed in English and Chinese, no console errors.

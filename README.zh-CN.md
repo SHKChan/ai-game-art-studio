@@ -102,6 +102,13 @@
 新素材不一定要写代码：Agent 可以写一个调用列表，用 `artstudio draw` 运行。见
 [docs/pixel-forge-guide.md](docs/pixel-forge-guide.md)（英文，供 Agent 使用）。
 
+### 3D 角色流水线（预览，P1）
+
+概念图 → 干净四视图 → ComfyUI Pixal3D 模型 → Blender 绑骨 + NPR → 6 个动作 × 4 方向 → 64 px 像素精灵，中间有 4 道人工审查门
+（四视图、模型、每个动作、最终精灵）。需要 **Blender 5.3+**、装好 Pixal3D 模型的 ComfyUI，以及 `pip install -e .[3d]`。
+由 Agent 通过 `python -m artstudio char3d ...` 驱动，详见 [docs/char3d-pipeline.md](docs/char3d-pipeline.md)（英文）。
+尚未在真实 Blender / ComfyUI 上运行。
+
 ## 快速开始
 
 需要 **Python 3.10+**。可选：**ffmpeg**（视频导入）、**ComfyUI**（AI 生成）。
