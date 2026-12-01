@@ -20,7 +20,8 @@ class SourceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = temp_workspace()
         self.packs = make_fixture_packs(self.tmp / "packs")
-        self.env = {k: os.environ.get(k) for k in ("ARTSTUDIO_PACKS_DIR", "ARTSTUDIO_CHARKIT_DIR")}
+        self.env = {k: os.environ.get(k) for k in ("ARTSTUDIO_PACKS_DIR", "ARTSTUDIO_CHARKIT_DIR", "ARTSTUDIO_ASSETS_LOCAL")}
+        os.environ["ARTSTUDIO_ASSETS_LOCAL"] = str(self.tmp / "assets_local")   # never the developer's real folder
         os.environ["ARTSTUDIO_PACKS_DIR"] = str(self.packs)
         os.environ["ARTSTUDIO_CHARKIT_DIR"] = str(self.tmp / "no-charkit")
         self.s = studio(self.tmp / "ws")
@@ -43,9 +44,9 @@ class SourceTests(unittest.TestCase):
     def test_descriptors_and_mount_state(self):
         ids = {s.id for s in sources.sources()}
         self.assertEqual(ids, {"tiny-rpg", "craftpix-dungeon", "pvfx-foundry"})          # craftpix-base not mounted
-        allsrc = {s.id: s for s in sources.sources(mounted_only=False)}
-        self.assertFalse(allsrc["craftpix-base"].mounted)
-        self.assertIn("install", allsrc["craftpix-base"].describe())
+        missing = {t["id"]: t for t in sources.not_installed()}
+        self.assertIn("craftpix-base", missing)
+        self.assertIn("setup_character_base", missing["craftpix-base"]["install"])
         self.assertNotIn("character_kit", available_builders())                        # generator needs craftpix-base
         self.assertIn("potion", available_builders())
         r = ops.call(self.s, "source_list", {})
@@ -121,6 +122,62 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(r["ownership"], "linked")
         (d / "source.json").write_text(json.dumps({"id": "Bad Id", "title": "x", "adapter": "image_folder"}), encoding="utf-8")
         self.assertNotIn("Bad Id", {x.id for x in sources.sources()})       # bad descriptors are skipped, not fatal
+
+    def test_unrecognised_folder_three_choices(self):
+        # a pack copied in by hand (no source.json): listed as unrecognised, nothing shown, nothing written
+        dun = self.packs / "craftpix-dungeon"
+        (dun / "source.json").unlink()
+        manual = self.packs / "my-strips"
+        manual.mkdir()
+        Image.new("RGBA", (64, 16)).save(manual / "coin.png")
+        junk = self.packs / "notes"
+        junk.mkdir()
+        (junk / "readme.txt").write_text("x", encoding="utf-8")
+        un = {u["folder"]: u for u in sources.unrecognised()}
+        self.assertEqual(set(un), {"packs/craftpix-dungeon", "packs/my-strips", "packs/notes"})
+        self.assertEqual(un["packs/craftpix-dungeon"]["template"], "craftpix-dungeon")
+        self.assertIsNone(un["packs/my-strips"]["template"])
+        self.assertNotIn("craftpix-dungeon", {s.id for s in sources.sources()})
+        # all three actions are human decisions
+        with self.assertRaises(StudioError) as e:
+            ops.call(self.s, "source_apply_template", {"folder": "packs/craftpix-dungeon"})
+        self.assertEqual(e.exception.code, "human_only")
+        # 1) apply the matching template
+        r = ops.call(self.s, "source_apply_template", {"folder": "packs/craftpix-dungeon"}, human=True)
+        self.assertEqual(r["items"], len(sources.items(sources.get("craftpix-dungeon"))))
+        self.assertTrue((dun / "source.json").is_file())
+        # 2) fill one in by hand — checked against the folder before it is saved
+        bad = {"id": "coins", "title": "Coins", "adapter": "effect_frames"}
+        with self.assertRaises(StudioError) as e:
+            ops.call(self.s, "source_create", {"folder": "packs/my-strips", "descriptor": bad}, human=True)
+        self.assertEqual(e.exception.code, "layout_mismatch")
+        good = {"id": "coins", "title": "Coins", "adapter": "image_folder", "license": "mine",
+                "config": {"cell": [16, 16], "tags": ["coin"]}}
+        ops.call(self.s, "source_create", {"folder": "packs/my-strips", "descriptor": good}, human=True)
+        self.assertEqual(sources.find_item(sources.get("coins"), "coin")["frames"], 4)
+        with self.assertRaises(StudioError) as e:   # ids stay unique across folders
+            ops.call(self.s, "source_create", {"folder": "packs/notes", "descriptor": dict(good)}, human=True)
+        # 3) ignore
+        ops.call(self.s, "source_ignore", {"folder": "packs/notes"}, human=True)
+        self.assertEqual(sources.unrecognised(), [])
+        ops.call(self.s, "source_ignore", {"folder": "packs/notes", "undo": True}, human=True)
+        self.assertEqual([u["folder"] for u in sources.unrecognised()], ["packs/notes"])
+        with self.assertRaises(StudioError):   # only scanned folders can be written
+            ops.call(self.s, "source_ignore", {"folder": "../outside"}, human=True)
+
+    def test_character_base_found_by_descriptor_not_by_name(self):
+        from artstudio.charkit.base import base_dir
+        os.environ.pop("ARTSTUDIO_CHARKIT_DIR", None)
+        al = self.tmp / "al"
+        body = al / "my-base-bodies"
+        for sex in ("male", "female"):
+            (body / sex / "PNG").mkdir(parents=True)
+        os.environ["ARTSTUDIO_ASSETS_LOCAL"] = str(al)
+        self.assertNotIn("character_kit", available_builders())
+        self.assertEqual(sources.unrecognised()[-1]["template"], "craftpix-base")
+        sources.apply_template("my-base-bodies")
+        self.assertEqual(base_dir().resolve(), body.resolve())
+        self.assertIn("character_kit", available_builders())
 
     def test_index_filters_and_source_items(self):
         self.s.import_pack(self.pid, "tiny-rpg", ["orc/walk"])

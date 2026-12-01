@@ -5,10 +5,6 @@
   "license": "Craftpix.net free licence: use in your games; do not redistribute or resell the art.",
   "redistributable": false,
   "adapter": "tiled_tmx",
-  "root": {
-    "base": "packs",
-    "dir": "craftpix-dungeon"
-  },
   "install": "python scripts/setup_asset_packs.py craftpix-pixel-dungeon.zip",
   "options": {},
   "kinds": [
@@ -476,5 +472,11 @@
         ]
       }
     ]
+  },
+  "match": {
+    "all": [
+      "PNG/walls_floor.png"
+    ],
+    "suggested_dir": "packs/craftpix-dungeon"
   }
 }

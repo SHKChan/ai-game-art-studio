@@ -51,6 +51,8 @@ def main(argv=None):
         sex = sex_of(z, default)
         n = extract(z, a.dest / sex)
         print(f"{sex}: {n} files → {a.dest / sex}")
+    from artstudio.assets.sources import install_descriptor
+    install_descriptor(a.dest, "craftpix-base")   # the folder carries its own source.json
     os.environ["ARTSTUDIO_CHARKIT_DIR"] = str(a.dest)
     from artstudio.charkit import available
     print("character kit ready" if available() else "WARNING: pack layout not recognised (expected PNG/<Action>/…)")

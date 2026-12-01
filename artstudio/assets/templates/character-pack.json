@@ -1,0 +1,34 @@
+{
+  "id": "character-pack",
+  "title": "Character Kit export (Craftpix-based)",
+  "description": "Sprite sheets and GIFs exported by scripts/make_character_pack.py — one folder per class preset.",
+  "license": "Contains Craftpix base art: use in your games; do not redistribute or resell.",
+  "redistributable": false,
+  "adapter": "image_folder",
+  "install": "python scripts/make_character_pack.py",
+  "options": {},
+  "kinds": [
+    "animation"
+  ],
+  "match": {
+    "all": [
+      "knight"
+    ],
+    "any": [
+      "lineup.png"
+    ],
+    "suggested_dir": "character_pack"
+  },
+  "config": {
+    "tags": [
+      "character",
+      "character-kit",
+      "craftpix"
+    ],
+    "group": "Characters",
+    "type": "animation",
+    "extensions": [
+      ".gif"
+    ]
+  }
+}

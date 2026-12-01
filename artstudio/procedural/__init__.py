@@ -25,7 +25,9 @@ for _n in _NAMES:
 def available_builders(cfg=None) -> dict:
     """Builders whose REQUIRES_SOURCES (asset sources under assets_local) are mounted; the others are hidden."""
     from ..assets import sources as src
-    mounted = {s.id for s in src.sources(cfg)}
+    mounted = set()
+    for s in src.sources(cfg):
+        mounted |= {s.id, *s.provides}
     return {k: b for k, b in BUILDERS.items() if set(getattr(b, "REQUIRES_SOURCES", ())) <= mounted}
 
 

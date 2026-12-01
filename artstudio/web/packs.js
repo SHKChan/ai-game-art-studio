@@ -19,7 +19,9 @@ export async function renderPackBrowser(box) {
   if (!P.packs) {
     const data = await api('/api/packs');
     P.packs = data.packs;               // mounted sources only
-    P.unmounted = data.unmounted || [];
+    P.unrecognised = data.unrecognised || [];
+    P.notInstalled = data.not_installed || [];
+    P.adapters = data.adapters || [];
     P.cfg = data.assets_local || null;
   }
   if (!P.pack) P.pack = (P.packs.find(p => p.available) || P.packs[0])?.id;
@@ -65,9 +67,10 @@ export async function renderPackBrowser(box) {
         !P.cfg.exists ? el('span', { class: 'muted' }, 'Folder does not exist yet.') : null,
         P.cfg.packs_override ? el('span', { class: 'muted' }, 'Overridden by ARTSTUDIO_PACKS_DIR.') : null));
   }
+  for (const u of P.unrecognised || []) box.append(unrecognisedCard(u, box));
   if (!pack) {
     box.append(el('div', { class: 'warnbox' }, 'No asset packs are mounted in the local assets folder. Added pack assets stay hidden until the pack is back.'));
-    for (const u of P.unmounted || []) box.append(el('p', { class: 'small muted', 'data-no-i18n': '' }, `${u.title}: ${u.install}`));
+    for (const u of P.notInstalled || []) box.append(el('p', { class: 'small muted', 'data-no-i18n': '' }, `${u.title}: ${u.install}`));
     return;
   }
   box.append(el('p', { class: 'small muted', 'data-no-i18n': '' }, pack.description), el('p', { class: 'small muted' }, el('b', {}, 'Licence: '), el('span', { 'data-no-i18n': '' }, pack.license)));
@@ -123,4 +126,36 @@ export async function renderPackBrowser(box) {
     el('span', { class: 'spacer' }),
     el('button', { onclick: () => doImport([...P.picked]) }, 'Import selected'),
     el('button', { class: 'primary', onclick: () => doImport(res.items.map(i => i.id)) }, 'Import all shown')), grid);
+}
+
+// A folder under assets_local without source.json: the user chooses — use the matching template, describe it by hand,
+// or ignore it. Nothing is shown or written until then (POST /api/ops/source_* are human decisions).
+function unrecognisedCard(u, box) {
+  const reload = () => { P.packs = null; P.pack = null; guard(() => renderPackBrowser(box)); };
+  const run = (op, body, msg) => guard(async () => { await api(`/api/ops/${op}`, { body }); toast(msg); reload(); });
+  const card = el('div', { class: 'warnbox' },
+    el('b', {}, 'New folder found: '), el('code', { class: 'mono', 'data-no-i18n': '' }, u.folder),
+    u.error ? el('div', { class: 'small', 'data-no-i18n': '' }, u.error) : null);
+  const row = el('div', { class: 'row' });
+  if (u.template) row.append(el('button', { class: 'small primary', onclick: () => run('source_apply_template', { folder: u.folder }, 'Template applied') },
+    'Use template', ' ', el('span', { 'data-no-i18n': '' }, u.template)));
+  const form = el('div', { class: 'col', style: 'display:none;gap:6px' });
+  row.append(el('button', { class: 'small', onclick: () => { form.style.display = form.style.display === 'none' ? 'flex' : 'none'; } }, 'Fill in manually'),
+    el('button', { class: 'small', onclick: () => run('source_ignore', { folder: u.folder }, 'Folder ignored') }, 'Ignore'));
+  const id = el('input', { placeholder: 'id (a-z, 0-9, -)', 'aria-label': 'Source id', 'data-no-i18n': '' });
+  const title = el('input', { placeholder: 'Title', 'aria-label': 'Title', 'data-no-i18n': '' });
+  const adapter = select(P.adapters.filter(a => a !== 'layered_character'), 'image_folder', { 'aria-label': 'Adapter', 'data-no-i18n': '' });
+  const lic = el('input', { placeholder: 'Licence', 'aria-label': 'Licence', 'data-no-i18n': '' });
+  const redis = el('input', { type: 'checkbox' });
+  const cfg = el('textarea', { rows: 3, class: 'mono', 'aria-label': 'Adapter config (JSON)', 'data-no-i18n': '' }, '{"tags": [], "cell": null}');
+  form.append(id, title, adapter, lic, el('label', { class: 'small' }, redis, ' ', 'May be redistributed'), cfg,
+    el('button', { class: 'small primary', onclick: () => {
+      let config;
+      try { config = JSON.parse(cfg.value || '{}'); } catch { toast('Config is not valid JSON'); return; }
+      if (config.cell === null) delete config.cell;
+      run('source_create', { folder: u.folder, descriptor: { id: id.value.trim(), title: title.value.trim() || id.value.trim(),
+        adapter: adapter.value, license: lic.value.trim(), redistributable: redis.checked, config } }, 'source.json saved');
+    } }, 'Check and save'));
+  card.append(row, form);
+  return card;
 }

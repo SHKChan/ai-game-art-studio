@@ -441,9 +441,11 @@ def api_pick_assets_local(s, h, m, q, body):
 @route("GET", r"/api/packs")
 def api_packs(s, h, m, q, body):
     from .. import packs
+    from ..assets import sources as src
     allp = packs.list_packs(cfg=s.cfg)
     return {"packs": [p for p in allp if p["mounted"]], "assets_local": s.assets_local_info(),
-            "unmounted": [{k: p[k] for k in ("id", "title", "install", "path")} for p in allp if not p["mounted"]]}
+            "unrecognised": src.unrecognised(s.cfg), "not_installed": src.not_installed(s.cfg),
+            "adapters": sorted(src.adapters_help())}
 
 
 @route("GET", r"/api/packs/(?P<pack>[a-z0-9_-]+)/items")

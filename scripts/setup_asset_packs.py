@@ -105,6 +105,8 @@ def main(argv=None):
         if not z.is_file():
             raise SystemExit(f"Not found: {z}")
         pack, n = install(z, a.dest)
+        from artstudio.assets.sources import install_descriptor
+        install_descriptor(a.dest / pack, pack)   # the pack folder carries its own source.json
         print(f"{z.name}: {pack} — {n} files → {a.dest / pack}")
     return 0
 

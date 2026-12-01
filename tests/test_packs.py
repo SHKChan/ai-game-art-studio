@@ -44,7 +44,7 @@ def strip(n, cell=100, dx=0):
     return im
 
 
-def make_fixture_packs(root: Path) -> Path:
+def make_fixture_packs(root: Path, descriptors: bool = True) -> Path:
     # Tiny RPG
     for folder, acts in {"Soldier": {"Idle": 6, "Attack01": 6, "Death": 4}, "Orc": {"Walk": 8}}.items():
         for sub in (folder, f"{folder} with shadows"):
@@ -99,6 +99,10 @@ def make_fixture_packs(root: Path) -> Path:
                         "tags": ["impact", "flagship"] if cat == "fire" else ["ambient", "loop"], "artifacts": art,
                         "description": "synthetic", "variants": {"frost": {"artifacts": art}} if cat == "fire" else {}})
     (pv / "pack.json").write_text(json.dumps({"schema": "pvfx.asset-pack/1", "effects": effects}), encoding="utf-8")
+    if descriptors:   # as scripts/setup_asset_packs.py does after installing
+        from artstudio.assets.sources import install_descriptor
+        for pid in ("tiny-rpg", "craftpix-dungeon", "pvfx-foundry"):
+            install_descriptor(root / pid, pid)
     return root
 
 
@@ -563,7 +567,7 @@ class RealPackTests(unittest.TestCase):
                 d = packs.load(it)
                 self.assertTrue(d["frames"], it["id"])
                 self.assertEqual({im.size for im, _ in d["frames"]}, {tuple(d["canvas"])}, it["id"])
-        if (REAL / "tiny-rpg").is_dir():
+        if (REAL / "tiny-rpg" / "source.json").is_file():
             names = {i["character"]["name"] for i in packs.items("tiny-rpg") if i.get("character")}
             self.assertTrue({"Soldier", "Orc", "Demon A", "Blood Monster A"} <= names)
 

@@ -41,11 +41,26 @@ class BasePackMissing(StudioError):
         super().__init__(msg, code="charkit_base_missing")
 
 
+PROVIDES = "craftpix-4dir-base"
+_BASE_CACHE: dict = {}   # assets_local -> (time, path); rendering asks for the base dir very often
+
+
 def base_dir(cfg: Config | None = None) -> Path:
+    """ARTSTUDIO_CHARKIT_DIR > the mounted source that provides the base body (any folder name, see its source.json)
+    > <assets_local>/craftpix-base (default install location)."""
     env = os.environ.get("ARTSTUDIO_CHARKIT_DIR", "").strip()
     if env:
         return clean_dir_path(env)
-    return assets_local_dir(cfg) / "craftpix-base"
+    import time
+    al = assets_local_dir(cfg)
+    hit = _BASE_CACHE.get(str(al))
+    if hit and time.time() - hit[0] < 5:
+        return hit[1]
+    from ..assets import sources as src
+    path = next((s.root for s in src.discover(cfg).values() if PROVIDES in s.provides and s.mounted),
+                al / "craftpix-base")
+    _BASE_CACHE[str(al)] = (time.time(), path)
+    return path
 
 
 def pack_root(sex: str) -> Path:

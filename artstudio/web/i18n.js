@@ -170,6 +170,9 @@ const ZH = {
   'PNG frames + sheets + GIF': 'PNG 帧 + 精灵表 + GIF', '⬇ Download ZIP': '⬇ 下载 ZIP', 'Cocos Creator': 'Cocos Creator', 'Godot': 'Godot', 'Phaser / PixiJS': 'Phaser / PixiJS',
   // asset packs + tags (v0.9) — tags themselves stay English
   'No asset packs are mounted in the local assets folder. Added pack assets stay hidden until the pack is back.': '本地素材目录中没有挂载任何素材包。已加入项目的素材包资源会隐藏，直到素材包重新挂载。',
+  'New folder found: ': '发现新文件夹：', 'Use template': '套用模板', 'Fill in manually': '手动填写', 'Ignore': '忽略',
+  'Template applied': '已套用模板', 'Folder ignored': '已忽略该文件夹', 'May be redistributed': '允许再分发', 'Check and save': '检查并保存',
+  'source.json saved': '已保存 source.json', 'Config is not valid JSON': '配置不是有效的 JSON', 'Title': '标题', 'Licence': '授权',
   'Asset packs': '素材包', 'Asset pack': '素材包', 'Licence: ': '授权：', 'Not installed. Put the pack ZIP on this computer and run:': '尚未安装。把素材包 ZIP 放到本机后运行：',
   'Local assets folder': '本地素材目录', 'Browse…': '选择文件夹…', 'Choosing…': '选择中…', 'Reset': '恢复默认', 'Local assets folder saved': '本地素材目录已保存',
   'Packs folder: ': '素材包目录：', 'Folder does not exist yet.': '该目录尚不存在。',

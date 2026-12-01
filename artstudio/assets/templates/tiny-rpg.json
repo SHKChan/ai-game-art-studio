@@ -5,10 +5,6 @@
   "license": "Zerie, Tiny RPG Character Asset Pack (free). Use in your games; do not redistribute the art.",
   "redistributable": false,
   "adapter": "character_strips",
-  "root": {
-    "base": "packs",
-    "dir": "tiny-rpg"
-  },
   "install": "python scripts/setup_asset_packs.py tiny-rpg-01-soldier-orc.zip tiny-rpg-02-demon-blood-monster.zip",
   "options": {
     "shadows": {
@@ -166,5 +162,14 @@
     ],
     "action_pattern": "^(?P<char>.+)_(?P<act>Idle|Walk|Hurt|Death|Attack\\d\\d)\\.png$",
     "projectile": "Arrow(projectile)/Arrow01(100x100).png"
+  },
+  "match": {
+    "any": [
+      "Soldier/Soldier",
+      "Orc/Orc",
+      "Demon_A/Demon_A",
+      "Blood Monster_A/Blood Monster_A"
+    ],
+    "suggested_dir": "packs/tiny-rpg"
   }
 }

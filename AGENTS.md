@@ -144,7 +144,8 @@ python scripts/production_smoke_test.py --comfy URL --checkpoint FILE   # Stage 
 - **Tags**: English only, normalised on save (`artstudio/tagging.py`). A new builder **must** get an entry in
   `BUILDER_TAGS` (a test checks every builder): scenery words (`scenery`, `dungeon` …), monster words (`monster`,
   `enemy`), skill words (`skill`/`spell` + element + role). Use the vocabulary in docs/asset-packs.md before inventing one.
-- **Asset pack / source**: a descriptor JSON (built-in: `artstudio/assets/descriptors/`; user: `source.json`) for a
+- **Asset pack / source**: a `source.json` inside the pack folder (templates for known packs: `artstudio/assets/templates/`,
+  matched by fingerprint; the owner chooses template / manual / ignore — never write one for them) for a
   generic adapter in `artstudio/assets/adapters/` — add an adapter only for a new *layout*, never per pack. Recognise
   the ZIP in `scripts/setup_asset_packs.py`, test with synthetic fixtures (`tests/test_packs.py`, `tests/test_sources.py`).
   Pack art lives only in `assets_local/` (git-ignored); never commit non-redistributable art (Zerie, Craftpix).

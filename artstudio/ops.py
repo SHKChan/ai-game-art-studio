@@ -101,11 +101,19 @@ OPS: list[Op] = [
        human_only=True, mcp=False),
 ]
 # ---------------------------------------------------------------- asset manager (P2)
+def _src():
+    from .assets import sources
+    return sources
+
+
 def _sources(s, a):
     from .assets import sources as src
     lst = src.sources(s.cfg, mounted_only=not a.get("all"))
-    return {"sources": [x.describe() for x in lst],
-            "note": "only mounted sources are listed" if not a.get("all") else "includes unmounted sources with install hints"}
+    out = {"sources": [x.describe() for x in lst]}
+    if a.get("all"):
+        out["unrecognised"] = src.unrecognised(s.cfg)
+        out["not_installed"] = src.not_installed(s.cfg)
+    return out
 
 
 def _search(s, a):
@@ -124,6 +132,26 @@ def _asset_get(s, a):
 OPS += [
     Op("source_list", ("assets", "sources"), "Mounted asset sources under assets_local (licence, adapter, item count).",
        [Param("all", "bool", help="also list known sources that are not mounted, with install hints")], _sources),
+    Op("source_templates", ("assets", "templates"), "Descriptor templates (known packs) and adapter help for writing source.json.",
+       [], lambda s, a: {"templates": _src().templates(),
+                         "adapters": _src().adapters_help()}),
+    Op("source_apply_template", ("assets", "use-template"),
+       "Unrecognised folder → write the matching template as its source.json (HUMAN ONLY).",
+       [Param("folder", required=True, help="folder key from `assets sources --all`, e.g. packs/tiny-rpg"),
+        Param("template", help="template id (default: the one that matches)"), Param("overwrite", "bool")],
+       lambda s, a: _src().apply_template(
+           a["folder"], a.get("template"), s.cfg, bool(a.get("overwrite"))), human_only=True, mcp=False),
+    Op("source_create", ("assets", "describe"),
+       "Unrecognised folder → save a hand-written source.json after checking the adapter reads it (HUMAN ONLY).",
+       [Param("folder", required=True), Param("descriptor", "json", required=True,
+                                               help='{"id","title","adapter","license","redistributable","config":{...}}'),
+        Param("overwrite", "bool")],
+       lambda s, a: _src().write_descriptor(
+           a["folder"], a["descriptor"], s.cfg, bool(a.get("overwrite"))), human_only=True, mcp=False),
+    Op("source_ignore", ("assets", "ignore"), "Unrecognised folder → ignore it (or --undo) (HUMAN ONLY).",
+       [Param("folder", required=True), Param("undo", "bool")],
+       lambda s, a: _src().ignore_folder(
+           a["folder"], s.cfg, bool(a.get("undo"))), human_only=True, mcp=False),
     Op("asset_search", ("assets", "search"), "Search owned + linked assets by tags / type / source / character / status.",
        [Param("project"), Param("tags", "list", help="every tag must match (English)"), Param("type"), Param("source"),
         Param("character"), Param("status"), Param("ownership", choices=("owned", "linked")), Param("query"),

@@ -16,7 +16,14 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
     source is unplugged, restored when it is back. Linked assets are read-only; `assets fork` makes an owned copy with
     `derived_from`. Owned copies (`--copy`) only for redistributable sources. Backups skip `cache/`.
   - `AssetIndex` (`artstudio/assets/index.py`): one search over owned + linked (+ not-yet-added source items).
-  - Pixel Forge builders declare `REQUIRES_SOURCES`; Character Kit is hidden without `craftpix-base`.
+  - Pixel Forge builders declare `REQUIRES_SOURCES` (source ids or `provides` capabilities); Character Kit is hidden
+    until a source provides `craftpix-4dir-base`.
+  - **Descriptors live in the pack folder** (`source.json`); the repo only ships templates
+    (`artstudio/assets/templates/`, incl. `craftpix-base` and `character-pack`). A folder without one is listed as
+    *unrecognised* and the user chooses: use the matching template, fill it in by hand (checked against the folder),
+    or ignore it (`.artstudio-ignore`) — UI cards in Asset Import → Asset packs, CLI `assets use-template|describe|ignore`
+    (human-only). Installers write the template themselves. `craftpix-base` is a normal mounted source: the Character
+    Kit finds it by capability, not by folder name.
   - Ops → CLI `artstudio assets sources|search|show|link|fork|migrate` and HTTP `/api/ops/*`; `migrate --confirm` is
     human-only. Manifest fields `ownership`, `link`, `derived_from` (asset schema, additive).
 - **3D character pipeline, phase P1** (`artstudio/char3d/`, docs/char3d-pipeline.md): the owner's concept → four-view →

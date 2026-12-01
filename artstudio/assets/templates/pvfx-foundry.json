@@ -5,10 +5,6 @@
   "license": "CC0 1.0 (sprite sheets, manifests and pack.json) — free to use, modify and redistribute.",
   "redistributable": true,
   "adapter": "effect_frames",
-  "root": {
-    "base": "packs",
-    "dir": "pvfx-foundry"
-  },
   "install": "python scripts/setup_asset_packs.py pvfx-foundry.zip",
   "options": {
     "tier": {
@@ -155,5 +151,12 @@
       ]
     },
     "pack_tag": "pvfx"
+  },
+  "match": {
+    "all": [
+      "pack.json",
+      "effects"
+    ],
+    "suggested_dir": "packs/pvfx-foundry"
   }
 }

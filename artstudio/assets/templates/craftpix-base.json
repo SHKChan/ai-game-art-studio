@@ -5,10 +5,6 @@
   "license": "Craftpix.net free licence: use in your games; do not redistribute or resell the art.",
   "redistributable": false,
   "adapter": "layered_character",
-  "root": {
-    "base": "charkit",
-    "dir": ""
-  },
   "install": "Unzip 'Free Base 4-Direction Male/Female Character' into <assets_local>/craftpix-base/{male,female}/ (PNG/ and ASEPRITE/), or run python scripts/setup_character_base.py",
   "options": {},
   "kinds": [
@@ -19,5 +15,15 @@
       "male",
       "female"
     ]
-  }
+  },
+  "match": {
+    "all": [
+      "male/PNG",
+      "female/PNG"
+    ],
+    "suggested_dir": "craftpix-base"
+  },
+  "provides": [
+    "craftpix-4dir-base"
+  ]
 }

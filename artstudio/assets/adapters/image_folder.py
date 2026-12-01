@@ -2,7 +2,7 @@
 
 config: ``cell`` [w, h] (cut horizontal strips into cells; default: whole image = one frame), ``frame_ms`` (100),
 ``type`` (an asset type; default "other", "animation" when a file has several cells), ``tags`` (added to every item),
-``group``, ``loop`` (bool), ``pivot`` ("bottom" | "center"). Folder names become tags too.
+``group``, ``loop`` (bool), ``pivot`` ("bottom" | "center"), ``extensions`` (e.g. [".gif"]). Folder names become tags.
 """
 from __future__ import annotations
 
@@ -19,8 +19,9 @@ def available(root: Path, config: dict) -> bool:
     return root.is_dir() and any(p.suffix.lower() in EXT for p in root.rglob("*") if p.is_file())
 
 
-def _files(root: Path) -> list[Path]:
-    return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in EXT and not p.name.startswith("."))
+def _files(root: Path, config: dict | None = None) -> list[Path]:
+    ext = tuple(x.lower() for x in (config or {}).get("extensions") or EXT)
+    return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in ext and not p.name.startswith("."))
 
 
 def _tag(s: str) -> str:
@@ -30,12 +31,16 @@ def _tag(s: str) -> str:
 def items(root: Path, options: dict, config: dict) -> list[dict]:
     cell = config.get("cell")
     out = []
-    for f in _files(root):
+    seen = set()
+    for f in _files(root, config):
         rel = f.relative_to(root).as_posix()
         with Image.open(f) as im:
             n = max(1, im.width // int(cell[0])) if cell else getattr(im, "n_frames", 1)
         tags = list(config.get("tags", [])) + [_tag(p) for p in Path(rel).parent.parts] + [_tag(f.stem)]
-        out.append({"id": rel.rsplit(".", 1)[0].lower(), "name": f.stem.replace("_", " "), "file": rel, "frames": n,
+        iid = rel.rsplit(".", 1)[0].lower()
+        iid = rel.lower() if iid in seen else iid
+        seen.add(iid)
+        out.append({"id": iid, "name": f.stem.replace("_", " "), "file": rel, "frames": n,
                     "type": config.get("type") or ("animation" if n > 1 else "other"), "group": config.get("group", "Sprites"),
                     "tags": [t for t in tags if t]})
     return out
