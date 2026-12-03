@@ -33,6 +33,7 @@ log = logging.getLogger("artstudio.server")
 WEB = Path(__file__).resolve().parents[1] / "web"
 MAX_BODY = 200 * 1024 * 1024
 TOKEN = secrets.token_urlsafe(32)
+AGENT_TOKEN = secrets.token_urlsafe(32)   # for /api/agent/* (MCP server); published only in <workspace>/run/studio.json
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
 
 
@@ -78,6 +79,27 @@ def api_op(s, h, m, q, body):
         elif p.type == "path" and v is not None:
             raise StudioError(f"{p.name} must be an upload object {{name, data}}", code="bad_request")
     return call(s, m["name"], raw, human=True)
+
+
+@route("GET", r"/api/agent/ops")
+def api_agent_ops(s, h, m, q, body):
+    from ..ops import describe
+    return {"ops": [o for o in describe(include_human=False) if o["mcp"]]}
+
+
+@route("POST", r"/api/agent/ops/(?P<name>[a-z0-9_]+)")
+def api_agent_op(s, h, m, q, body):
+    """Ops for agents (MCP): never a human decision. Path params are local file paths (same machine) or uploads."""
+    from ..ops import BY_NAME, call
+    op = BY_NAME.get(m["name"])
+    if not op or not op.mcp:
+        raise StudioError(f"Unknown operation {m['name']}", code="bad_request")
+    raw = dict(body or {})
+    for p in op.params:
+        v = raw.get(p.name)
+        if p.type == "path" and isinstance(v, dict):
+            raw[p.name] = str(_save_upload(s, v.get("name", "upload.png"), v.get("data", "")))
+    return call(s, m["name"], raw, human=False)
 
 
 @route("GET", r"/api/status")
@@ -677,6 +699,11 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return "artstudio" in c and secrets.compare_digest(c["artstudio"].value, TOKEN)
 
+    def _agent_authed(self):
+        auth = self.headers.get("Authorization", "")
+        return (auth.startswith("Bearer ") and not self.headers.get("Origin")   # never from a browser page
+                and secrets.compare_digest(auth[7:].strip(), AGENT_TOKEN))
+
     def do_GET(self):
         self._dispatch("GET")
 
@@ -705,10 +732,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read_bytes(), mimetypes.guess_type(str(f))[0] or "application/octet-stream")
             return self._json(404, {"error": "not found"})
         if method == "GET" and path == "/health":
-            return self._json(200, {"ok": True, "version": __version__})
-        if not self._authed():
+            import os
+            return self._json(200, {"ok": True, "version": __version__, "pid": os.getpid()})
+        agent = path.startswith("/api/agent/")
+        if agent and not self._agent_authed():
+            return self._json(401, {"error": "agent token missing or wrong (read <workspace>/run/studio.json)", "code": "unauthorized"})
+        if not agent and not self._authed():
             return self._json(401, {"error": localize("Open the studio at / first (session cookie missing).", None, self._lang()), "code": "unauthorized"})
-        if method != "GET":
+        if method != "GET" and not agent:
             origin = self.headers.get("Origin")
             if origin and origin != f"http://{self.headers.get('Host')}":
                 return self._json(403, {"error": "invalid origin"})
@@ -785,11 +816,53 @@ def api_contact(s, h, m, q, body):
     return (b.getvalue(), "image/png")
 
 
-def make_server(studio, host="127.0.0.1", port=8870):
+def make_server(studio, host="127.0.0.1", port=8870, auto_port: bool = False):
+    """auto_port: if the port is taken, try the next 9 ports (the MCP server's auto-start uses this)."""
     if host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("Binding to non-loopback host %s: the studio has no user accounts; only do this on a trusted network.", host)
     Handler.studio = studio
+    last = None
+    for p in (range(port, port + 10) if auto_port else (port,)):
+        try:
+            srv = ThreadingHTTPServer((host, p), Handler)
+            break
+        except OSError as e:
+            last = e
+    else:
+        raise last
+    port = srv.server_address[1]
     Handler.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}", f"{host}:{port}"}
-    srv = ThreadingHTTPServer((host, port), Handler)
     srv.daemon_threads = True
     return srv
+
+
+def server_info_path(studio) -> Path:
+    return studio.ws.root / "run" / "studio.json"
+
+
+def publish_server_info(studio, srv) -> dict:
+    """<workspace>/run/studio.json tells local agents (MCP) where this studio runs and its agent token."""
+    import atexit
+    import os
+    from ..util import write_json
+    host, port = srv.server_address[:2]
+    shown = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    info = {"url": f"http://{shown}:{port}/", "port": port, "pid": os.getpid(), "version": __version__,
+            "workspace": str(studio.ws.root), "agent_token": AGENT_TOKEN, "started_at": time.time()}
+    f = server_info_path(studio)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    write_json(f, info)
+    try:
+        os.chmod(f, 0o600)
+    except OSError:
+        pass
+    studio.server_info = {k: v for k, v in info.items() if k != "agent_token"}
+
+    def _gone():
+        try:
+            if read_json(f).get("pid") == os.getpid():
+                f.unlink()
+        except (OSError, ValueError):
+            pass
+    atexit.register(_gone)
+    return info

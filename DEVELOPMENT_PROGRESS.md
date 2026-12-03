@@ -3,7 +3,7 @@
 Labels: **implemented** · **offline-tested** (executed here with real data) · **mock-tested** (only against mock providers) ·
 **production-verified** (Stage B on a real ComfyUI — none yet).
 
-## Current state (2026-11-29, v0.9.0 + Unreleased)
+## Current state (2026-12-03, v0.9.0 + Unreleased)
 
 Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion Studio** (character animation, was Engine B),
 **Asset Import** (import, was Engine C).
@@ -36,9 +36,14 @@ Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion St
 | 3D character pipeline P1 (`artstudio/char3d`): gated state machine, reviews, Blender / Python-tool / ComfyUI runners, owner scripts + vendored blender-skills, op table → CLI `char3d` + HTTP `/api/ops` | offline-tested (state machine, owner's Python tools, review flow) / **test-double only for Blender and Pixal3D** | tests/test_char3d.py (10): full G1→G4→library flow with rework of one action (others stay approved), resubmit invalidates downstream, Blender missing / failing, human-only approval, profile options, health, ComfyRunner upload→prompt→download against mock. Owner's `prepare_multiview_inputs`, `postprocess_pixel_seq`, `verify_idle_walk_sync` ran for real on synthetic fixtures (scipy 1.15). **Real Blender 5.3 + ComfyUI not run** (P6) |
 | Asset manager P2 (`artstudio/assets`): source descriptors + generic adapters, linked vs owned assets (frame cache outside the project, hidden + deleted while unmounted), fork, migration, AssetIndex, builder `REQUIRES_SOURCES`, ops `assets *` | offline-tested | tests/test_sources.py (8): mount state, link has no frames in project, unplug → assets/characters/sources/search empty and cache deleted, replug restores, read-only + fork, copy only if redistributable, user `source.json` (image_folder), index filters, migration (dry run, human-only confirm, frames to trash), backup skips cache. Real packs: items identical to the old modules (tiny-rpg 26, dungeon 24, pvfx 253; ids/tags compared). `assets migrate --project asset-library` dry run on the PC workspace: 303 assets would link, 0 edited — **not executed** (owner decision) |
 | Asset manager P2.1: `source.json` in the pack folder, templates + fingerprints, unrecognised-folder choices (template / manual / ignore, human-only), installers write descriptors, Character Kit base found by `provides` | offline-tested | tests/test_sources.py (10, +2: three choices incl. validation / unique ids / path refusal; base body in an arbitrarily named folder). On the PC `assets sources --all` lists the 5 existing folders as unrecognised with the right template each (tiny-rpg, craftpix-dungeon, pvfx-foundry, character-pack, craftpix-base) — **not applied** (owner's choice). UI cards not yet checked in a browser |
+| MCP server P3 (`artstudio/mcp`): stdlib JSON-RPC stdio, tools from the op table, agent channel `/api/agent/ops` (token in `run/studio.json`), auto-start of the studio, images as MCP content, `studio_guide` + 3 prompts, `mcp install|uninstall|status` (Claude Code / Codex), `.mcp.json`; Pixel Forge `forge_redo` (in place, full versions, restore); asset review inbox (`submit_for_review`, `wait_for_review`) | offline-tested | tests/test_mcp.py (9): handshake, tool table = mcp ops (no human-only tools / params), prompts, guide, forge preview/create/redo/versions with image content, human-only refusal, agent token + Origin refusal, redo rules, restore, review round trip, install/uninstall keep other entries. Stdio smoke test on the device VM: a real `python -m artstudio.mcp` process started the studio itself (1.6 s), ran forge preview/create/redo, the review inbox and health; the studio kept running after the MCP process exited. **Not yet tried from a real Claude Code / Codex session; Codex config keys unchecked against a live Codex** |
 | Stage B | **not run** | needs the ComfyUI PC |
 
 ## Commands executed (results read)
+
+- 2026-12-03 P3 (device VM, Python 3.10, scipy reinstalled with `pip install --user scipy`): every test module run
+  separately → **162 tests OK** (adds test_mcp 9). MCP stdio smoke test (`python -m artstudio.mcp` driven over pipes,
+  temp workspace, port 8987) → all calls OK; forge_preview image inspected (8 green fireball frames).
 
 - 2026-12-01 P2: every test module run separately → 151 tests OK (adds test_sources 8; test_packs 20 still pass with
   linked imports).

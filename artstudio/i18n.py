@@ -21,6 +21,8 @@ CODES = {
     "step_failed": "流水线步骤执行失败（查看运行目录里的日志）", "bad_result": "流水线步骤没有产出预期文件", "script_missing": "缺少流水线脚本",
     "char3d_missing": "该角色还没有 3D 流水线（先运行 char3d create）", "human_only": "这是人工决定：请在工作室界面操作，或在命令行加 --i-am-human",
     "review_reason_required": "返工至少需要一个原因码或一个图上标注", "not_implemented": "该功能尚未实现",
+    "no_change": "修改没有带来任何变化（参数和快速编辑都相同）", "calls_required": "该素材由调用列表绘制：重做需要提供完整的新调用列表 calls",
+    "not_redoable": "该素材没有可修改的配方参数，请重新绘制一个", "version_incomplete": "这个版本无法恢复（缺少帧文件），请恢复标注为「before redo」的版本",
 }
 
 # (regex on the English message, Chinese template using regex groups)

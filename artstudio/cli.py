@@ -41,7 +41,11 @@ def build_parser():
     s.add_argument("--host")
     s.add_argument("--port", type=int)
     s.add_argument("--no-mock", action="store_true", help="hide the mock provider")
+    s.add_argument("--auto-port", action="store_true", help="if the port is taken, use the next free one (up to +9)")
 
+    mc = sub.add_parser("mcp", help="MCP server for agents: serve | install | uninstall | status | tools "
+                                    "(install --client claude|codex|all registers it for every folder)")
+    mc.add_argument("mcp_args", nargs=argparse.REMAINDER)
     sub.add_parser("status", help="workspace + provider availability")
     sub.add_parser("builders", help="list procedural builders and animation templates")
 
@@ -253,6 +257,9 @@ def main(argv=None):
         os.environ["ARTSTUDIO_ASSETS_LOCAL"] = args.assets_local
     cfg = load_config(args.config)
     setup_logging(cfg.log_level)
+    if args.cmd == "mcp":
+        from .mcp.__main__ import main as mcp_main
+        return mcp_main(args.mcp_args or ["status"])
     if args.cmd == "restore":
         from .workspace import Workspace
         w = Workspace.restore(Path(args.archive), Path(args.target))
@@ -271,11 +278,12 @@ def main(argv=None):
 
 def _run(args, cfg, Studio):
     if args.cmd == "serve":
-        from .server.app import make_server
+        from .server.app import make_server, publish_server_info
         host, port = args.host or cfg.host, args.port or cfg.port
         studio = Studio(cfg, enable_mock=not args.no_mock, config_path=args.config)
-        srv = make_server(studio, host, port)
-        print(f"AI Game Art Studio running at http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/  (workspace: {studio.ws.root}, assets_local: {studio.cfg.assets_local_path})", flush=True)
+        srv = make_server(studio, host, port, auto_port=args.auto_port)
+        info = publish_server_info(studio, srv)
+        print(f"AI Game Art Studio running at {info['url']}  (workspace: {studio.ws.root}, assets_local: {studio.cfg.assets_local_path})", flush=True)
         try:
             srv.serve_forever()
         except KeyboardInterrupt:

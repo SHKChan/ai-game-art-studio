@@ -20,4 +20,4 @@ artstudio = "artstudio.cli:main"
 include = ["artstudio*"]
 
 [tool.setuptools.package-data]
-artstudio = ["web/*", "schema/*.json", "assets/descriptors/*.json", "char3d/blender/vendor/LICENSE"]
+artstudio = ["web/*", "schema/*.json", "assets/descriptors/*.json", "assets/templates/*.json", "agent_guide.md", "char3d/blender/vendor/LICENSE"]

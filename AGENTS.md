@@ -34,6 +34,18 @@ Read this first, then `SPECIFICATION.md` (authoritative requirements) and `DEVEL
 7. **Paid / remote generation needs an explicit budget** for unattended batches (`budget=N`). Prefer reduced tests
    (one direction, one action) before batches.
 
+## Using the studio as an agent (MCP)
+
+- If MCP tools named `studio_guide`, `forge_*`, `char3d_*` … are available, use them: call `studio_guide` first. The
+  first call starts the studio (`<workspace>/run/studio.json`); give the person the `studio_open_ui` address when
+  something waits for review. Otherwise use the same ops through the CLI (`python -m artstudio <group> <command>`).
+- Server: `artstudio/mcp/` (stdlib JSON-RPC over stdio → `/api/agent/ops/<name>` with the per-process agent token).
+  Tool table = `artstudio/ops.py` (`mcp=True`, not human-only); agent guide text = `artstudio/agent_guide.md` (keep it in
+  step when ops change). Registration: `.mcp.json` (this repo), `python -m artstudio mcp install` (user level). See docs/mcp.md.
+- Pixel Forge redo: `Studio.forge_redo` rebuilds in place and keeps a **full** version first (`Workspace.snapshot_asset
+  (full=True)`); restore refuses versions whose source frames are gone. Review inbox for assets: `Studio.request_review`,
+  `asset_review_queue`, `wait_for_review`; accepting is human-only (`review decide`, UI).
+
 ## Architecture in one paragraph
 
 Pixel Forge is `artstudio/engine` (own pixel engine, Atelier-compatible call format; builders in `artstudio/procedural`).

@@ -6,6 +6,21 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 ## [Unreleased]
 
 ### Added
+- **MCP server, phase P3** (`artstudio/mcp/`, docs/mcp.md): stdlib JSON-RPC over stdio (`python -m artstudio.mcp`),
+  tools generated from the op table (39 tools; human-only ops / params hidden and refused), images returned as MCP image
+  content, `studio_guide` (`artstudio/agent_guide.md`) and three prompts (`new_character_3d`, `forge_batch`,
+  `rework_from_review`). Calls are proxied to the running web studio over a token-protected agent channel
+  (`/api/agent/ops/<name>`, token in `<workspace>/run/studio.json`); the studio is started in the background when
+  needed (`serve --auto-port`, `.env` applied) and keeps running. `.mcp.json` for Claude Code in this repo;
+  `python -m artstudio mcp install|uninstall|status|tools --client claude|codex|all` for user-level registration.
+- New ops (CLI + HTTP + MCP): `studio guide|url|projects|new-project|job|cancel-job`, `forge builders|preview|create|redo|draw`,
+  `motion create|status|plan|prompts|generate|rerun` (+ human-only `pick`), `review submit|wait` (+ human-only `decide`),
+  `assets tag|preview|versions|restore`; `review_queue` now lists submitted assets next to the 3D gates;
+  `review_get images=true`.
+- **Pixel Forge redo + versions**: `forge_redo` rebuilds a procedural asset in place from its patched recipe; the old
+  result is kept as a full version (frames, source / base frames, patches, recipe). Review inbox ("accept" gate) for
+  generated assets: `submit_for_review` → person accepts / reworks → `forge_redo` → back in the inbox (round + 1).
+
 - **Asset manager, phase P2** (`artstudio/assets/`, docs/asset-sources.md): mounted **sources** (folder + descriptor:
   id, title, licence, redistributable, adapter, config) replace the hard-coded pack modules; generic adapters
   `image_folder`, `character_strips`, `tiled_tmx`, `effect_frames`, `layered_character` hold no pack names or tags
@@ -61,6 +76,9 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
   (`GET/POST /api/config/assets-local`). Setup/export scripts respect the configured location by default.
 
 ### Changed
+- Version snapshots can be full; `restore_version` restores source / base frames too and refuses versions whose frames
+  are gone (the empty "created" entry, versions from before a redo). `/health` reports the server pid; `make_server`
+  publishes the real port when given 0 / `auto_port`.
 - `artstudio/packs/` is now a compatibility layer over the source registry (tiny_rpg / dungeon / pvfx modules removed);
   `GET /api/packs` lists mounted packs only (+ `unmounted` install hints).
 

@@ -58,6 +58,7 @@ class Studio:
             "materialize_links": self._job_materialize_links,
         }, workers=workers)
         self._char3d = None
+        self.server_info = None   # set by the web server (url, port, pid) for studio_open_ui
         self.ws.link_mounted = self._link_mounted
         self.ws.link_materialize = self._materialize_link
         self.ws.link_materialize_async = self._materialize_links_async
@@ -208,6 +209,187 @@ class Studio:
         a["procedural"] = {"engine": "artstudio-pixel", "doc_id": res.metadata["doc_id"], "recipe": "source/doc.recipe", "builder": "replay", "params": {}}
         shutil.rmtree(tmp, ignore_errors=True)
         return self.ws.save_asset(a)
+
+    # ---- redo + versions: change a Forge asset's recipe, keep the old result as a version
+    REDO_KEYS = ("params", "edits", "calls", "replace")
+
+    @staticmethod
+    def _merge_recipe(base: dict | None, patch: dict | None, replace: bool) -> dict:
+        if replace:
+            return dict(patch or {})
+        out = dict(base or {})
+        for k, v in (patch or {}).items():
+            if v is None:
+                out.pop(k, None)        # null removes a parameter (back to the builder default)
+            else:
+                out[k] = v
+        return out
+
+    def forge_redo(self, pid: str, aid: str, patch: dict | None = None, *, name: str | None = None, note: str = "",
+                   ctx=None) -> dict:
+        """Pixel Forge redo: rebuild an owned procedural asset with a patched recipe, IN PLACE (same asset id).
+        patch = {"params": {...}, "edits": {...}} merges into the stored builder params / quick edits (null removes a
+        key; "replace": true replaces them); assets drawn from an agent call list take {"calls": [...]} (the full new
+        list). The previous result is kept as a full version ("before redo") and can be restored."""
+        from .procedural import BUILDERS
+        a = self.ws.get_asset(pid, aid)
+        self.ws.require_owned(a)
+        proc = a.get("procedural") or {}
+        if not proc:
+            raise StudioError(f"{aid} is not a Pixel Forge asset", code="not_procedural")
+        patch = dict(patch or {})
+        unknown = set(patch) - set(self.REDO_KEYS)
+        if unknown:
+            raise StudioError(f"Unknown redo keys {sorted(unknown)}; use {list(self.REDO_KEYS)}", code="bad_request")
+        builder = proc.get("builder")
+        old = {"builder": builder, "params": proc.get("params") or {}, "edits": proc.get("edits") or {}}
+        replace = bool(patch.get("replace"))
+        if builder in BUILDERS:
+            if patch.get("calls"):
+                raise StudioError("calls only apply to assets drawn from a call list (forge_draw)", code="bad_request")
+            params = self._merge_recipe(old["params"], patch.get("params"), replace)
+            edits = self._merge_recipe(old["edits"], patch.get("edits"), replace)
+            if params == old["params"] and edits == old["edits"]:
+                raise StudioError("The patch changes nothing (same params and edits)", code="no_change")
+            new = self.procedural(pid, builder, params, name=a["name"], character_id=a.get("character_id"), ctx=ctx,
+                                  edits=edits or None)
+        elif builder == "agent-calls":
+            if not patch.get("calls"):
+                raise StudioError("This asset was drawn from an agent call list: pass patch.calls (the whole new list)",
+                                  code="calls_required")
+            new = self.draw_calls(pid, patch["calls"], a["name"], a["type"], ctx=ctx)
+        else:
+            raise StudioError(f"'{builder}' assets have no recipe parameters to change; draw a new one instead",
+                              code="not_redoable")
+        try:
+            return self._adopt_redo(a, new, old, patch, name, note)
+        finally:
+            shutil.rmtree(self.ws.asset_dir(pid, new["id"]), ignore_errors=True)
+
+    def _adopt_redo(self, a: dict, new: dict, old_recipe: dict, patch: dict, name: str | None, note: str) -> dict:
+        """Move the freshly built asset's files into `a` (same id) after keeping a's current state as a version."""
+        from .workspace import _LOCK
+        pid, aid = a["project_id"], a["id"]
+        d, nd = self.ws.asset_dir(pid, aid), self.ws.asset_dir(pid, new["id"])
+        with _LOCK:
+            cur = self.ws.get_asset(pid, aid)
+            ver = self.ws.snapshot_asset(cur, "before redo" + (f": {note}" if note else ""), full=True,
+                                         extra={"recipe": old_recipe})
+            dropped = [f["id"] for f in (cur.get("animation") or {}).get("frames", []) if f.get("patch")]
+            for sub in ("frames", "frames_src", "frames_base", "patches", "source"):
+                shutil.rmtree(d / sub, ignore_errors=True)
+                if (nd / sub).is_dir():
+                    shutil.move(str(nd / sub), str(d / sub))
+            for sub in ("frames", "source"):
+                (d / sub).mkdir(exist_ok=True)
+            old_auto = set(builder_tags(old_recipe["builder"], old_recipe["params"])) if old_recipe["builder"] else set()
+            user_tags = [t for t in cur.get("tags", []) if t not in old_auto]
+            m = dict(new)
+            for k in ("id", "project_id", "character_id", "versions", "created_at", "exports", "derived_from"):
+                if k in cur:
+                    m[k] = cur[k]
+            m["name"] = name or cur["name"]
+            m["tags"] = list(dict.fromkeys(list(new.get("tags", [])) + user_tags))
+            m["status"] = "candidate"
+            m["qa"] = dict(new["qa"], manual={"decision": "pending", "note": "", "at": None})
+            if cur.get("review"):
+                m["review"] = dict(cur["review"], round=int(cur["review"].get("round", 1)) + 1,
+                                   last_rework=(cur.get("qa") or {}).get("manual"))
+            m["redo"] = {"at": now(), "from_version": ver["version"], "patch": patch, "note": note,
+                         "dropped_pixel_patches": dropped}
+            self.ws.save_asset(m)
+        check_asset(self.ws, m)
+        out = self.ws.get_asset(pid, aid)
+        out["_redo"] = {"kept_as_version": ver["version"], "dropped_pixel_patches": len(dropped)}
+        return out
+
+    def asset_versions(self, pid: str, aid: str) -> dict:
+        a = self.ws.get_asset(pid, aid)
+        return {"asset_id": aid, "current": {"procedural": a.get("procedural"), "redo": a.get("redo"),
+                                             "updated_at": a["updated_at"]},
+                "versions": list(reversed(a.get("versions", [])))}
+
+    # ---- accept reviews for generated assets ("accept" gate: a person accepts or reworks; rework notes feed redo)
+    def request_review(self, pid: str, aids: list[str], note: str = "", by: str = "agent") -> dict:
+        out = []
+        for aid in aids:
+            a = self.ws.get_asset(pid, aid)
+            self.ws.require_owned(a)
+            a["review"] = {"requested_at": now(), "by": by, "note": str(note or "")[:2000],
+                           "round": int((a.get("review") or {}).get("round", 0)) + 1}
+            a["qa"]["manual"] = {"decision": "pending", "note": "", "at": None}
+            a["status"] = "candidate"
+            self.ws.save_asset(a)
+            out.append(aid)
+        return {"submitted": out, "project_id": pid}
+
+    def asset_review_queue(self, pid: str | None = None, status: str = "awaiting_review") -> list[dict]:
+        want = {"awaiting_review": ("pending",), "rejected": ("rejected",), "all": ("pending", "rejected")}[status]
+        out = []
+        for p_ in ([pid] if pid else [x["id"] for x in self.ws.list_projects()]):
+            for a in self.ws.list_assets(p_):
+                r = a.get("review")
+                dec = ((a.get("qa") or {}).get("manual") or {})
+                if not r or a.get("ownership") == "linked" or dec.get("decision") not in want:
+                    continue
+                item = {"kind": "asset", "gate": "accept", "project_id": p_, "asset_id": a["id"], "name": a["name"],
+                        "type": a["type"], "status": "rejected" if dec.get("decision") == "rejected" else "awaiting_review",
+                        "since": dec.get("at") or r.get("requested_at"), "round": r.get("round", 1), "request_note": r.get("note"),
+                        "procedural": bool(a.get("procedural"))}
+                if dec.get("decision") == "rejected":
+                    item["review"] = {"note": dec.get("note", ""), "at": dec.get("at")}
+                    item["suggested_next"] = "forge_redo" if a.get("procedural") else "regenerate"
+                out.append(item)
+        return sorted(out, key=lambda x: x["since"] or 0)
+
+    def review_queue(self, pid: str | None = None, status: str = "awaiting_review") -> list[dict]:
+        """Everything waiting for a person (awaiting_review) or for the agent (rejected): 3D gates + asset accepts."""
+        gates = [dict(x, kind="char3d") for x in self.char3d.review_queue(pid, status)]
+        return sorted(gates + self.asset_review_queue(pid, status), key=lambda x: x.get("since") or 0)
+
+    def wait_for_review(self, pid: str | None = None, character: str | None = None, gate: str | None = None,
+                        assets: list[str] | None = None, timeout: float = 300, poll: float = 1.0) -> dict:
+        """Block until a person decides one of the targets (or anything currently awaiting review)."""
+        import time
+
+        def key(x):
+            return (x["kind"], x["project_id"], x.get("character_id") or x.get("asset_id"), x["gate"])
+        if character and not pid:
+            raise StudioError("character needs project", code="bad_request")
+        if gate and not character:
+            raise StudioError("gate needs character", code="bad_request")
+        waiting = self.review_queue(pid, "awaiting_review")
+        if character:
+            waiting = [x for x in waiting if x["kind"] == "char3d" and x["character_id"] == character
+                       and (not gate or x["gate"] == gate)]
+        if assets:
+            waiting = [x for x in waiting if x["kind"] == "asset" and x["asset_id"] in assets]
+        if not waiting:
+            return {"decided": [], "still_waiting": [], "note": "nothing matching is awaiting review"}
+        targets = {key(x): x for x in waiting}
+        end = time.time() + max(0.0, min(float(timeout), 3600.0))
+        while True:
+            now_waiting = {key(x) for x in self.review_queue(pid, "awaiting_review")}
+            done = [k for k in targets if k not in now_waiting]
+            if done or time.time() >= end:
+                decided = []
+                for k in done:
+                    x = targets[k]
+                    if x["kind"] == "char3d":
+                        g = self.char3d.review_get(x["project_id"], x["character_id"], x["gate"])
+                        decided.append({**x, "status": g["status"], "review": (g["reviews"] or [None])[-1]})
+                    else:
+                        try:
+                            a = self.ws.get_asset(x["project_id"], x["asset_id"])
+                        except StudioError:
+                            decided.append({**x, "status": "deleted"})
+                            continue
+                        m = a["qa"]["manual"]
+                        decided.append({**x, "status": {"approved": "approved", "rejected": "rejected"}.get(m["decision"], a["status"]),
+                                        "review": {"note": m.get("note", ""), "at": m.get("at")}})
+                return {"decided": decided, "still_waiting": [targets[k] for k in targets if k not in done],
+                        "timed_out": not done}
+            time.sleep(poll)
 
     # ------------------------------------------------------------------ Asset Import
     def import_file(self, pid: str, path: Path, *, name: str | None = None, mode: str = "pixel", slicing: dict | None = None,

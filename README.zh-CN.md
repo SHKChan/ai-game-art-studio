@@ -109,6 +109,12 @@
 由 Agent 通过 `python -m artstudio char3d ...` 驱动，详见 [docs/char3d-pipeline.md](docs/char3d-pipeline.md)（英文）。
 尚未在真实 Blender / ComfyUI 上运行。
 
+### Agent（MCP）
+
+Agent 通过 MCP 使用整个工作室：在本仓库里 Claude Code 会自动识别 `.mcp.json`；在其他目录运行
+`python -m artstudio mcp install --client claude|codex|all`。第一次调用工具时会在后台启动工作室，你在界面里审查。
+像素工坊素材可以原地重做（`forge_redo`），之前的每个结果都保存为版本。详见 [docs/mcp.zh-CN.md](docs/mcp.zh-CN.md)。
+
 ## 快速开始
 
 需要 **Python 3.10+**。可选：**ffmpeg**（视频导入）、**ComfyUI**（AI 生成）。

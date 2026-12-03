@@ -463,18 +463,31 @@ class Workspace:
             write_json(d / "asset.json", a)
             return a
 
-    def _snapshot(self, a: dict, d: Path, note: str) -> None:
-        """Version history: copy manifest + current frames into versions/vN (reversible edits)."""
+    SNAPSHOT_DIRS = ("frames", "patches")
+    FULL_SNAPSHOT_DIRS = ("frames", "patches", "frames_src", "frames_base", "source")
+
+    def _snapshot(self, a: dict, d: Path, note: str, full: bool = False, extra: dict | None = None) -> dict:
+        """Version history: copy manifest + current frames into versions/vN (reversible edits).
+        ``full`` also keeps source frames, base frames and source files (a Pixel Forge redo replaces all of them)."""
         v = (a["versions"][-1]["version"] + 1) if a["versions"] else 1
         vd = d / "versions" / f"v{v}"
         vd.mkdir(parents=True, exist_ok=True)
-        for sub in ("frames", "patches"):
+        for sub in (self.FULL_SNAPSHOT_DIRS if full else self.SNAPSHOT_DIRS):
             if (d / sub).is_dir():
                 shutil.copytree(d / sub, vd / sub, dirs_exist_ok=True)
         prev = d / "asset.json"
         if prev.exists():
             shutil.copyfile(prev, vd / "asset.json")
-        a["versions"].append({"version": v, "created_at": now(), "note": note, "snapshot": f"versions/v{v}"})
+        entry = {"version": v, "created_at": now(), "note": note, "snapshot": f"versions/v{v}",
+                 **({"full": True} if full else {}), **(extra or {})}
+        a["versions"].append(entry)
+        return entry
+
+    def snapshot_asset(self, a: dict, note: str, full: bool = False, extra: dict | None = None) -> dict:
+        """Keep the asset's current on-disk state as a version (returns the version entry; ``a`` gains it)."""
+        self.require_owned(a)
+        with _LOCK:
+            return self._snapshot(a, self.asset_dir(a["project_id"], a["id"]), note, full, extra)
 
     def restore_version(self, pid: str, aid: str, version: int) -> dict:
         d = self.asset_dir(pid, aid)
@@ -482,10 +495,25 @@ class Workspace:
         if not (vd / "asset.json").is_file():
             raise StudioError("Unknown version")
         cur = self.get_asset(pid, aid)
-        self._snapshot(cur, d, f"before restore of v{version}")
+        self.require_owned(cur)
         old = read_json(vd / "asset.json")
+        if "animation" in cur and "animation" not in old:   # the 'created' entry holds the manifest before frames existed
+            raise StudioError(f"Version v{version} has no frames (it records the empty asset at creation)",
+                              code="version_incomplete")
+        # a version taken before a Pixel Forge redo references source/base frames the redo replaced: refuse rather
+        # than restore a manifest whose files are gone (restore the full "before redo" version instead)
+        missing = []
+        for f in (old.get("animation") or {}).get("frames", []):
+            for key in ("source_file", "base_file"):
+                rel = f.get(key)
+                if rel and not ((vd / rel).is_file() or (d / rel).is_file()):
+                    missing.append(rel)
+        if missing:
+            raise StudioError(f"Version v{version} predates a later Pixel Forge redo and its source frames are gone "
+                              f"({len(missing)} files); restore a version noted 'before redo' instead", code="version_incomplete")
+        self._snapshot(cur, d, f"before restore of v{version}", full=True)
         old["versions"] = cur["versions"]
-        for sub in ("frames", "patches"):
+        for sub in self.FULL_SNAPSHOT_DIRS:
             if (vd / sub).is_dir():
                 shutil.rmtree(d / sub, ignore_errors=True)
                 shutil.copytree(vd / sub, d / sub)

@@ -125,6 +125,13 @@ sprites, with four human review gates (four-view, model, each action, final spri
 with the Pixal3D models, and `pip install -e .[3d]`. Driven by agents through `python -m artstudio char3d ...`;
 see [docs/char3d-pipeline.md](docs/char3d-pipeline.md). Not yet run on real Blender / ComfyUI.
 
+### Agents (MCP)
+
+Agents drive the whole studio through MCP: in this repo Claude Code finds `.mcp.json` by itself; elsewhere run
+`python -m artstudio mcp install --client claude|codex|all`. The first tool call starts the studio in the background;
+you review in the UI. Pixel Forge assets can be redone in place (`forge_redo`) with every earlier result kept as a
+version. See [docs/mcp.md](docs/mcp.md).
+
 ## Quick start
 
 Requirements: **Python 3.10+**. Optional: **ffmpeg** (video import), **ComfyUI** (AI generation).

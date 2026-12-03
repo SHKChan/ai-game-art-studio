@@ -40,7 +40,7 @@ A rework needs at least one reason code or one annotation (`{x, y, direction, fr
 
 **Approvals are human-only**: the studio UI (`POST /api/ops/char3d_review`) or the CLI with `--i-am-human`.
 
-## Commands (same table drives CLI, HTTP `/api/ops`, and MCP next)
+## Commands (same table drives CLI, HTTP `/api/ops`, and MCP — docs/mcp.md)
 
 ```bash
 python -m artstudio char3d health                                   # Blender 5.3+, scipy, ComfyUI + 7 model files
