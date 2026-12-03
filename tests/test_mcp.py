@@ -66,6 +66,8 @@ class ForgeRedoTests(unittest.TestCase):
         res = {}
         t = threading.Thread(target=lambda: res.update(self.s.wait_for_review(self.pid, assets=[a["id"]], timeout=20, poll=0.05)))
         t.start()
+        import time
+        time.sleep(0.5)                                  # let the waiter take its snapshot first
         self.s.ws.set_decision(self.pid, a["id"], "rejected", "too dark")   # the person decides
         t.join(10)
         self.assertEqual(res["decided"][0]["status"], "rejected")
@@ -224,6 +226,44 @@ class InstallTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         d = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
         self.assertIn("artstudio.mcp", d["mcpServers"]["ai-game-art-studio"]["args"])
+
+
+class ReviewUiDataTests(unittest.TestCase):
+    """Data the P4 review UI reads: queue previews, gate rework map, board, job actor."""
+
+    def test_queue_board_and_actor(self):
+        tmp = temp_workspace()
+        try:
+            s = studio(tmp)
+            from seed_review_demo import seed
+            info = seed(s)
+            pid, cid = info["project"], info["character"]
+            q = s.review_queue(pid)
+            gates = [x for x in q if x["kind"] == "char3d"]
+            self.assertEqual(len(gates), 4)
+            self.assertEqual(len(gates[0]["preview"]), 4)                       # one frame per direction
+            self.assertTrue(all((s.char3d.root(pid, cid) / r).is_file() for r in gates[0]["preview"]))
+            self.assertEqual(gates[0]["name"], "Witch (test fixture)")
+            assets = [x for x in q if x["kind"] == "asset"]
+            self.assertTrue(all(x["thumb"] for x in assets))
+            g = s.char3d.review_get(pid, cid, "g3_cast")
+            self.assertEqual(g["rework"]["silhouette"]["node"], "anim_cast")
+            board = ops.call(s, "char3d_list", {"project": pid})["characters"]
+            self.assertEqual(board[0]["character_id"], cid)
+            self.assertEqual({n["id"]: n["status"] for n in board[0]["nodes"]}["g3_cast"], "awaiting_review")
+            self.assertIn("clients", ops.call(s, "mcp_status", {}))
+            from artstudio.jobs import ACTOR
+            self.assertEqual(s.jobs.submit("procedural", {"builder": "potion"}, project_id=pid)["by"], "human")
+            tok = ACTOR.set("agent")
+            try:
+                self.assertEqual(s.jobs.submit("procedural", {"builder": "potion"}, project_id=pid)["by"], "agent")
+            finally:
+                ACTOR.reset(tok)
+            r = ops.call(s, "char3d_review", {"project": pid, "character": cid, "gate": "g3_idle", "decision": "approved"}, human=True)
+            if r.get("job"):
+                self.assertEqual(s.jobs.get(r["job"]["id"])["by"], "studio")
+        finally:
+            cleanup(tmp)
 
 
 if __name__ == "__main__":

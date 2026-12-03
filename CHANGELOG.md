@@ -6,6 +6,25 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 ## [Unreleased]
 
 ### Added
+- **New UI shell, phase P4** (`artstudio/web/`): left navigation (Review · Characters · Pixel Forge · Asset manager ·
+  Export; Agent activity · System & settings) with a sub-menu per section instead of 10 top tabs and "More tools";
+  top bar with project, Ctrl+K command palette and three health dots (ComfyUI / Blender / Codex) that explain why and
+  how to fix. Darker neutral look (grey canvas without colour cast, one accent for "needs you").
+  - **Review inbox** as the start page (`review.js`): 3D gates and agent-submitted assets (grouped into batches),
+    sent-back items, running jobs, recent assets, the sentence to give an agent and MCP registration state.
+  - **Review view**: G3 four directions on one clock, integer zoom, pixel / HD frames, backgrounds, foot line, pixel
+    grid, onion skin, keyframe strip, click-to-pin annotations (direction + frame), reason codes with direction /
+    action arguments, preview of what the agent will rerun, review history; G1 / G2 / G4 as an image gallery with
+    zoom; batch accept view with per-asset accept / rework note. Keys A / R / J / K / space / ←→ / 1–4.
+  - **Characters board** (`board.js`), **Agent activity** (`activity.js`, replaces the jobs dock; shows who ran each
+    job), **System & settings** (`system.js`: services with reasons and fixes, MCP registration, project settings,
+    danger zone moved here).
+  - Pixel Forge: sticky save bar at the top, "↻ Redo this asset" + versions for saved assets; "↻ Redo in Pixel Forge"
+    in the Library and the animation editor.
+- Ops `char3d_list` (board data) and `mcp_status` (UI only); `review_queue` items carry previews / names / thumbs and
+  `review_get` the rework map (reason → node + hint); jobs record `by` (human / agent / studio).
+- `tests/seed_review_demo.py` (fixture workspace for UI work), `tests/ui_review_playwright.py` (review flow, dark/light ×
+  en/zh screenshots); `tests/ui_playwright.py` updated for the new navigation.
 - **MCP server, phase P3** (`artstudio/mcp/`, docs/mcp.md): stdlib JSON-RPC over stdio (`python -m artstudio.mcp`),
   tools generated from the op table (39 tools; human-only ops / params hidden and refused), images returned as MCP image
   content, `studio_guide` (`artstudio/agent_guide.md`) and three prompts (`new_character_3d`, `forge_batch`,

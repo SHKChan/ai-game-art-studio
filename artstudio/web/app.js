@@ -1,33 +1,60 @@
-import { initI18n, setLang, LANGS, getLang, tError } from './i18n.js';
+// Shell (P4): left navigation (5 sections + Agent activity + System), a sub-menu per section, top bar with project,
+// search (Ctrl+K) and service health dots. Every page keeps its own <section id="tab-…"> and render function.
+import { initI18n, setLang, LANGS, getLang, t } from './i18n.js';
 import { S, api, el, toast, guard, on, emit, fileUrl, badge, fixtureBadge, refreshProject, select } from './core.js';
 import { renderAnimation, openAsset } from './anim.js';
 import { renderCharacter, renderProcedural, renderImport, renderGenerate, renderExport } from './studios.js';
 import { renderWizard } from './wizard.js';
-import { renderHome } from './home.js';
-import { renderForge } from './forge.js';
+import { renderForge, openInForge } from './forge.js';
 import { openSpriteEditor } from './sprite.js';
 import { tagChips } from './packs.js';
+import { renderInbox, renderReview } from './review.js';
+import { renderBoard } from './board.js';
+import { renderActivity, pollJobs } from './activity.js';
+import { renderSystem, loadHealth } from './system.js';
+import { initPalette } from './palette.js';
 
-const RENDER = { home: (r) => renderHome(r, { show: showTab, projectForm }), wizard: renderWizard, forge: renderForge, library: renderLibrary, character: renderCharacter,
-  animation: renderAnimation, procedural: renderProcedural, import: renderImport, generate: renderGenerate, export: renderExport };
-const ADVANCED = ['animation', 'character', 'generate', 'procedural'];
-let current = 'home';
+const SECTIONS = {
+  inbox: [['inbox', 'Inbox']],
+  characters: [['board', 'Board'], ['wizard', 'Motion Studio'], ['character', 'Character details'], ['animation', 'Animation editor']],
+  forge: [['forge', 'Pixel Forge'], ['procedural', 'Pixel documents']],
+  assets: [['library', 'Library'], ['import', 'Asset Import']],
+  export: [['export', 'Export']],
+  activity: [['activity', 'Agent activity']],
+  system: [['system', 'Health & settings'], ['generate', 'Generation & workflows']],
+};
+const ALIAS = { home: 'inbox' };
+const HIDDEN = { review: 'inbox' };          // tabs without a sub-menu entry, and the section they belong to
+const ctx = () => ({ show: showTab, projectForm, deleteProjectBox, loadProjects });
+const RENDER = { inbox: (r, o) => renderInbox(r, ctx(), o), review: (r, o) => renderReview(r, ctx(), o), board: (r, o) => renderBoard(r, ctx(), o),
+  wizard: renderWizard, forge: renderForge, library: renderLibrary, character: renderCharacter, animation: renderAnimation,
+  procedural: renderProcedural, import: renderImport, generate: renderGenerate, export: renderExport,
+  activity: (r) => renderActivity(r, ctx()), system: (r) => renderSystem(r, ctx()) };
+let current = 'inbox';
 
-function setMore(open) {
-  document.querySelector('.tabs').classList.toggle('show-adv', open);
-  const b = document.getElementById('moreBtn');
-  b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'More tools ▾' : 'More tools ▸';
-}
+function sectionOf(tab) { return HIDDEN[tab] || Object.keys(SECTIONS).find(k => SECTIONS[k].some(([t]) => t === tab)) || 'inbox'; }
 
 export function showTab(name, opts) {
+  name = ALIAS[name] || name;
+  if (!RENDER[name]) name = 'inbox';
   current = name;
-  if (ADVANCED.includes(name)) setMore(true);
-  document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  const sec = sectionOf(name);
+  document.querySelectorAll('.nv[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === sec));
+  const sub = document.getElementById('subnav');
+  sub.innerHTML = '';
+  if (SECTIONS[sec].length > 1) {
+    for (const [tab, label] of SECTIONS[sec]) sub.append(el('button', { role: 'tab', 'data-tab': tab, class: tab === name ? 'active' : '',
+      'aria-selected': String(tab === name), onclick: () => showTab(tab) }, label));
+  }
+  document.querySelectorAll('.tab').forEach(tb => tb.classList.toggle('active', tb.id === 'tab-' + name));
+  if (location.hash.slice(1) !== name) history.pushState(null, '', '#' + name);
+  document.getElementById('mainScroll').scrollTop = 0;
   guard(() => RENDER[name](document.getElementById('tab-' + name), opts));
 }
 window.studioShowTab = showTab;
+export const currentTab = () => current;
 on('open-asset', (id) => { S.asset = id; showTab('animation'); });
+addEventListener('popstate', () => { const h = location.hash.slice(1); if (h && h !== current) showTab(h); });
 
 async function loadProjects(selectId) {
   const projects = await api('/api/projects');
@@ -41,11 +68,7 @@ async function loadProjects(selectId) {
 
 async function loadProviders() {
   S.providers = await api('/api/providers');
-  const box = document.getElementById('providerPills');
-  box.innerHTML = '';
-  for (const p of S.providers) box.append(el('span', { class: 'pill ' + (p.status.available ? 'on' : 'off'),
-    title: p.status.available ? JSON.stringify(p.status.details) : p.status.reason }, (p.status.available ? '● ' : '○ ') + p.id +
-    (p.status.details?.is_mock ? ' (MOCK)' : '')));
+  emit('providers', S.providers);
 }
 
 function renderLibrary(root) {
@@ -80,6 +103,7 @@ function renderLibrary(root) {
         el('div', { class: 'name', title: a.name }, a.name),
         el('div', { class: 'row small' }, badge(a.type, ''), badge(a.art_style, ''), badge(a.status), fixtureBadge(a),
           a.animation ? el('span', { class: 'muted' }, `${a.animation.frames.length}f ${a.animation.direction !== 'none' ? a.animation.direction : ''}`) : null,
+          a.procedural?.builder && a.ownership !== 'linked' ? el('button', { class: 'small', title: 'Redo in Pixel Forge', onclick: (e) => { e.stopPropagation(); openInForge(a); } }, '↻') : null,
           a.animation ? el('button', { class: 'small asset-edit', title: 'Edit pixels', onclick: (e) => { e.stopPropagation(); guard(() => openSpriteEditor(a.id, { onClose: () => guard(refreshProject).then(() => renderLibrary(root)) })); } }, '✎') : null)));
     }
     if (!list.length) grid.append(el('p', { class: 'muted' }, 'No assets yet — use Procedural, Import or Generation.'));
@@ -102,13 +126,13 @@ function renderLibrary(root) {
       el('h4', {}, 'Samples'),
       el('button', { onclick: () => guard(async () => { const r = await api(`/api/projects/${S.project}/knight-sample`, { body: {} }); toast(`Imported ${r.assets.length} knight animations`); await refreshProject(); renderLibrary(root); }) },
         'Import knight sample'),
-      deleteProjectBox(d.project)),
+      el('p', { class: 'small muted' }, 'Project settings and deleting the project: System & settings.')),
     el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, 'Assets'), typeSel, charSel, q), chipBox, grid)));
   drawChips(); draw();
 }
 
 // Delete = move to <workspace>/_trash/ (recoverable). Typing the name confirms, so one stray click cannot delete.
-function deleteProjectBox(project) {
+export function deleteProjectBox(project) {
   const box = el('div', { class: 'danger-zone' });
   const open = el('button', { class: 'danger small', onclick: () => {
     box.innerHTML = '';
@@ -118,7 +142,7 @@ function deleteProjectBox(project) {
       toast('Project moved to the trash folder');
       console.info('project trash:', r.trash);
       S.project = null; S.asset = null; S.libChar = ''; S.libTags = [];
-      await loadProjects(); showTab('home');
+      await loadProjects(); showTab('inbox');
     }) }, 'Delete');
     name.oninput = () => { go.disabled = name.value.trim() !== project.name; };
     box.append(el('p', { class: 'small' }, 'Type the project name to confirm. The folder is moved to workspace/_trash and can be restored from there.'),
@@ -129,7 +153,7 @@ function deleteProjectBox(project) {
 }
 
 function newProject() {
-  S.creating = true; showTab('home');
+  S.creating = true; showTab('inbox');
 }
 
 function projectForm() {
@@ -139,40 +163,9 @@ function projectForm() {
     el('div', { class: 'form' }, el('label', {}, 'Name'), name, el('label', {}, 'Game'), game, el('label', {}, 'Default style'), style),
     el('div', { class: 'row' }, el('button', { class: 'primary', onclick: () => guard(async () => {
       const p = await api('/api/projects', { body: { name: name.value, game: game.value, default_style: style.value } });
-      S.creating = false; await loadProjects(p.id); showTab('home'); }) }, 'Create project'),
-      S.project ? el('button', { onclick: () => { S.creating = false; showTab('home'); } }, 'Cancel') : null));
+      S.creating = false; await loadProjects(p.id); showTab('inbox'); }) }, 'Create project'),
+      S.project ? el('button', { onclick: () => { S.creating = false; showTab('inbox'); } }, 'Cancel') : null));
 }
-
-async function renderJobs() {
-  if (!S.project) return;
-  const jobs = await api('/api/jobs?limit=30&project=' + S.project);
-  const box = document.getElementById('jobsList');
-  box.innerHTML = '';
-  for (const j of jobs) {
-    const live = ['queued', 'running'].includes(j.status);
-    box.append(el('div', { class: 'job' },
-      el('div', { class: 'row' }, badge(j.status), el('b', {}, j.label), el('span', { class: 'spacer' }),
-        live ? el('button', { class: 'small', onclick: () => guard(() => api(`/api/jobs/${j.id}/cancel`, { body: {} })) }, 'Cancel') : null,
-        ['failed', 'cancelled'].includes(j.status) ? el('button', { class: 'small', onclick: () => guard(() => api(`/api/jobs/${j.id}/retry`, { body: {} })) }, 'Retry') : null,
-        j.result?.asset_id ? el('button', { class: 'small', onclick: () => emit('open-asset', j.result.asset_id) }, 'Open') : null),
-      el('div', { class: 'bar' }, el('i', { style: `width:${Math.round((j.progress || 0) * 100)}%` })),
-      el('div', { class: 'muted' }, j.error ? '⚠ ' + tError(j.error_code, j.error) : j.message, j.budget != null ? ` · budget ${j.budget_used}/${j.budget}` : '')));
-  }
-  if (!jobs.length) box.append(el('div', { class: 'job muted' }, 'No jobs yet.'));
-  const anyLive = jobs.some(j => ['queued', 'running'].includes(j.status));
-  const dock = document.getElementById('jobsDock');
-  const live = jobs.filter(j => ['queued', 'running'].includes(j.status)).length;
-  document.getElementById('jobsCount').textContent = live ? `(${live})` : '';
-  if (!dock.dataset.pinned) {  // auto: open while something runs, fold away afterwards so it never covers buttons
-    clearTimeout(renderJobs._fold);
-    if (anyLive) dock.classList.remove('collapsed');
-    else renderJobs._fold = setTimeout(() => dock.classList.add('collapsed'), 2500);
-  }
-  if (anyLive) { clearTimeout(renderJobs._t); renderJobs._t = setTimeout(renderJobs, 700); }
-  else if (renderJobs._wasLive) { await refreshProject(); }
-  renderJobs._wasLive = anyLive;
-}
-on('jobs', () => { clearTimeout(renderJobs._t); renderJobs(); });
 
 // Theme: System (follows the OS) / Dark / Light, remembered per browser.
 function applyTheme(choice) {
@@ -196,20 +189,20 @@ async function boot() {
   for (const [k, v] of Object.entries(LANGS)) ls.append(el('option', { value: k }, v));
   ls.value = getLang();
   ls.onchange = () => setLang(ls.value);
-  document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
-  document.getElementById('moreBtn').onclick = () => setMore(!document.querySelector('.tabs').classList.contains('show-adv'));
-  document.getElementById('projectSelect').onchange = async (e) => { S.project = e.target.value; S.asset = null; await refreshProject(); showTab(current); renderJobs(); };
+  document.querySelectorAll('.nv[data-nav]').forEach(b => b.onclick = () => showTab(SECTIONS[b.dataset.nav][0][0]));
+  document.getElementById('projectSelect').onchange = async (e) => { S.project = e.target.value; S.asset = null; await refreshProject(); showTab(current === 'review' ? 'inbox' : current); emit('jobs'); };
   document.getElementById('newProjectBtn').onclick = newProject;
   initTheme();
-  document.getElementById('jobsToggle').onclick = () => { const d = document.getElementById('jobsDock'); d.classList.toggle('collapsed');
-    if (d.classList.contains('collapsed')) delete d.dataset.pinned; else d.dataset.pinned = '1'; };
+  initPalette({ show: showTab, sections: SECTIONS });
   S.templates = await api('/api/templates');
   await Promise.all([loadProviders(), loadProjects()]);
-  showTab('home');
-  renderJobs();
+  const start = ALIAS[location.hash.slice(1)] || location.hash.slice(1);
+  showTab(start && RENDER[start] && start !== 'review' ? start : 'inbox');
+  pollJobs();
+  loadHealth();
   setInterval(loadProviders, 15000);
+  setInterval(loadHealth, 60000);
 }
 on('project', () => { if (current === 'library') renderLibrary(document.getElementById('tab-library')); });
-window.studioShowTab = showTab;
 boot().catch(e => toast(e.message, true));
 export { openAsset };

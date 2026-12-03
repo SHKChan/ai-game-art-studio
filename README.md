@@ -152,7 +152,18 @@ Manual install: `python -m venv .venv`, then `.venv/bin/pip install -r requireme
 
 ### In the web studio (http://127.0.0.1:8870)
 
-The home page has three entry points, one per tool.
+The start page is the **review inbox**: everything waiting for you (3D pipeline gates, assets an agent submitted),
+what you sent back to the agent, running jobs and recent assets. On the left: **Review · Characters · Pixel Forge · Asset
+manager · Export**, and at the bottom **Agent activity** and **System & settings**; **Ctrl+K** searches everything.
+
+**Review view** — the four directions of an action play on one clock at integer zoom (pixel or HD frames, checker / dark /
+light / floor-tile background, foot line, pixel grid, onion skin). **A** approves, **R** sends it back: pick a reason code
+(e.g. `silhouette:left`) or click on the picture to drop a pin, and the panel shows what the agent will rerun.
+**J / K** move through the queue, **1–4** enlarge one direction. Batches of generated assets are accepted or sent back one
+by one with a note; Pixel Forge assets are then redone in place (the old result stays as a version).
+
+**Characters › Board** shows every character's pipeline stages; Motion Studio and imported characters are below it.
+The three tools:
 
 **🎬 Motion Studio** — a production line for a character's action frames:
 

@@ -99,7 +99,12 @@ def api_agent_op(s, h, m, q, body):
         v = raw.get(p.name)
         if p.type == "path" and isinstance(v, dict):
             raw[p.name] = str(_save_upload(s, v.get("name", "upload.png"), v.get("data", "")))
-    return call(s, m["name"], raw, human=False)
+    from ..jobs import ACTOR
+    tok = ACTOR.set("agent")
+    try:
+        return call(s, m["name"], raw, human=False)
+    finally:
+        ACTOR.reset(tok)
 
 
 @route("GET", r"/api/status")

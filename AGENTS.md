@@ -94,8 +94,19 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
 
 ## UI structure
 
-- Main nav: Home · Motion Studio · Pixel Forge · Asset Import · Library · Export. Expert tabs (Animation editor,
-  Character details, Generation & workflows, Pixel documents) sit under **More tools** and open automatically when linked to.
+- Shell (P4, `web/app.js`): left nav **Review** (start page = review inbox) · **Characters** (Board · Motion Studio ·
+  Character details · Animation editor) · **Pixel Forge** (Forge · Pixel documents) · **Asset manager** (Library · Asset
+  Import) · **Export**, bottom **Agent activity** and **System & settings** (Health & settings · Generation & workflows).
+  `SECTIONS` maps sections to sub-menu tabs; every tab keeps its `<section id="tab-…">` and render function;
+  `showTab(name, opts)` still works (`home` → `inbox`). Top bar: project, Ctrl+K palette (`web/palette.js`), three
+  health dots (ComfyUI / Blender / Codex, `web/system.js`). The human only looks, judges and manages resources.
+- Review (`web/review.js`): inbox from `review_queue` (3D gates + assets grouped by request into batches), the
+  four-direction G3 view (shared clock, integer zoom, overlays, click-to-pin annotations, reason codes from
+  `review_get.rework`), G1/G2/G4 image gallery, batch accept view (`asset_decide`). Keys A / R / J / K / space / ←→ / 1–4.
+  Decisions go through `/api/ops/char3d_review` / `asset_decide` (human). Board: `web/board.js` (`char3d_list`).
+  Agent activity: `web/activity.js` (jobs carry `by` = human / agent / studio, set by `jobs.ACTOR`).
+- UI tests: `tests/ui_playwright.py` (whole flow, empty workspace) and `tests/ui_review_playwright.py` (self-contained:
+  seeds fixtures with `tests/seed_review_demo.py`, starts the studio in-process, screenshots dark/light × en/zh).
 - Theme: System / Dark / Light (`#themeSelect`, localStorage `artstudio.theme`). Use CSS variables, never hard-coded
   colours, so both themes work; check new screens in both.
 - Pixel Forge editor: `web/forge.js` → `POST /api/forge/preview` (throw-away engine home, frames as data URLs) and
@@ -103,7 +114,9 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
   the builder's `doc_palette` call before painting; speed/outline/glow/flip/scale are appended engine calls, so the
   saved recipe replays the edited asset exactly (`tests/test_forge.py`). Add new edit kinds the same way.
 - Keep new user-facing features inside the guided flow first; add expert controls to the advanced tabs.
-- The jobs dock auto-folds when idle; don't place primary buttons where it would cover them while jobs run.
+- There is no floating jobs dock any more: jobs show in Agent activity (and the nav dot while something runs).
+- Pixel Forge: save / redo / versions sit in a sticky bar at the top of the right column; `openInForge(asset)` loads a
+  saved recipe (Library ↻, animation editor) and "↻ Redo this asset" calls `forge_redo` (replace) on it.
 
 ## Development standards
 

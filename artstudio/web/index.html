@@ -7,47 +7,50 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand"><span class="logo">◆</span> AI Game Art Studio</div>
-  <label class="proj">Project
-    <select id="projectSelect" aria-label="Project"></select>
-  </label>
-  <button id="newProjectBtn" class="ghost">+ Project</button>
-  <div class="spacer"></div>
-  <div id="providerPills" class="pills" aria-label="Provider status"></div>
-  <select id="langSelect" aria-label="Language" data-no-i18n></select>
-  <select id="themeSelect" aria-label="Theme" title="Theme"></select>
-</header>
-<nav class="tabs" role="tablist">
-  <button data-tab="home" class="active">Home</button>
-  <button data-tab="wizard">Motion Studio</button>
-  <button data-tab="forge">Pixel Forge</button>
-  <button data-tab="import">Asset Import</button>
-  <button data-tab="library">Library</button>
-  <button data-tab="export">Export</button>
-  <span class="sep"></span>
-  <button id="moreBtn" class="more" aria-expanded="false" title="Advanced tools">More tools ▸</button>
-  <button data-tab="animation" class="adv">Animation editor</button>
-  <button data-tab="character" class="adv">Character details</button>
-  <button data-tab="generate" class="adv">Generation &amp; workflows</button>
-  <button data-tab="procedural" class="adv">Pixel documents</button>
+<div class="app">
+<nav class="side" aria-label="Main navigation">
+  <div class="brand"><i aria-hidden="true"></i><span>AI Game Art Studio</span></div>
+  <button class="nv" data-nav="inbox"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9h3l1 2h4l1-2h3M2 9l2-6h8l2 6v4H2z"/></svg><span>Review</span><span class="cnt" id="nInbox" data-no-i18n></span></button>
+  <button class="nv" data-nav="characters"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5" r="3"/><path d="M2.5 14c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/></svg><span>Characters</span></button>
+  <button class="nv" data-nav="forge"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/></svg><span>Pixel Forge</span></button>
+  <button class="nv" data-nav="assets"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4h5l1.5 1.5h6.5V13h-13z"/></svg><span>Asset manager</span></button>
+  <button class="nv" data-nav="export"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 12v2h11v-2"/></svg><span>Export</span></button>
+  <div class="grow"></div><div class="sep"></div>
+  <button class="nv" data-nav="activity"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h3l2-5 3 10 2-5h3"/></svg><span>Agent activity</span><span class="dot" id="liveDot" hidden></span></button>
+  <button class="nv" data-nav="system"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg><span>System &amp; settings</span></button>
+  <div class="prefs">
+    <select id="langSelect" aria-label="Language" data-no-i18n></select>
+    <select id="themeSelect" aria-label="Theme" title="Theme"></select>
+  </div>
 </nav>
-<main>
-  <section id="tab-home" class="tab active"></section>
+<div class="main">
+<header class="top">
+  <label class="proj"><span class="muted">Project</span>
+    <select id="projectSelect" aria-label="Project"></select></label>
+  <button id="newProjectBtn" class="ghost">+ Project</button>
+  <div class="search" id="openK" role="button" tabindex="0"><span>Search characters, assets, tags, commands</span><kbd>Ctrl K</kbd></div>
+  <div class="health" id="health" aria-label="Service status"></div>
+</header>
+<div class="subnav" id="subnav" role="tablist" aria-label="Section"></div>
+<main id="mainScroll">
+  <section id="tab-inbox" class="tab"></section>
+  <section id="tab-review" class="tab"></section>
+  <section id="tab-board" class="tab"></section>
   <section id="tab-wizard" class="tab"></section>
-  <section id="tab-forge" class="tab"></section>
-  <section id="tab-library" class="tab"></section>
   <section id="tab-character" class="tab"></section>
   <section id="tab-animation" class="tab"></section>
+  <section id="tab-forge" class="tab"></section>
   <section id="tab-procedural" class="tab"></section>
+  <section id="tab-library" class="tab"></section>
   <section id="tab-import" class="tab"></section>
-  <section id="tab-generate" class="tab"></section>
   <section id="tab-export" class="tab"></section>
+  <section id="tab-activity" class="tab"></section>
+  <section id="tab-system" class="tab"></section>
+  <section id="tab-generate" class="tab"></section>
 </main>
-<aside id="jobsDock" class="dock collapsed">
-  <div class="dock-head"><b>Jobs</b> <span id="jobsCount" class="muted small" data-no-i18n></span><button id="jobsToggle" class="ghost small">▾</button></div>
-  <div id="jobsList"></div>
-</aside>
+</div>
+</div>
+<div class="scrim" id="scrim"><div class="palette" role="dialog" aria-label="Search"><input id="kq" placeholder="Type a character, asset, tag or command…" autocomplete="off" aria-label="Search"><div class="res" id="kres"></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/static/app.js"></script>
 </body>

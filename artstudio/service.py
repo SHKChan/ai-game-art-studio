@@ -335,7 +335,9 @@ class Studio:
                 item = {"kind": "asset", "gate": "accept", "project_id": p_, "asset_id": a["id"], "name": a["name"],
                         "type": a["type"], "status": "rejected" if dec.get("decision") == "rejected" else "awaiting_review",
                         "since": dec.get("at") or r.get("requested_at"), "round": r.get("round", 1), "request_note": r.get("note"),
-                        "procedural": bool(a.get("procedural"))}
+                        "procedural": bool(a.get("procedural")),
+                        "thumb": next((f["file"] for f in (a.get("animation") or {}).get("frames", [])
+                                       if f.get("status") != "rejected"), None)}
                 if dec.get("decision") == "rejected":
                     item["review"] = {"note": dec.get("note", ""), "at": dec.get("at")}
                     item["suggested_next"] = "forge_redo" if a.get("procedural") else "regenerate"

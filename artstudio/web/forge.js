@@ -26,7 +26,7 @@ export async function renderForge(root) {
   const gallery = galleryPanel(root);
   const stage = el('div', { class: 'card fstage' },
     el('div', { class: 'row' }, el('h3', { 'data-no-i18n': '' }, title(F.builder)), el('span', { class: 'muted small' }, F.builders[F.builder].description),
-      F.source ? badge('editing a copy', 'warn') : null),
+      F.source ? badge('editing a saved asset', 'warn') : null),
     el('div', { class: 'fview', id: 'fview' }, canvas), previewBar(canvas), info, strip);
   root.append(el('div', { class: 'forge' }, gallery, stage, controls));
   renderControls(controls, canvas, info, strip, root);
@@ -184,11 +184,23 @@ function renderControls(box, canvas, info, strip, root) {
       }
     });
   };
-  const saveSec = sec('Save', el('div', { class: 'frow' }, el('label', {}, 'Name'), name),
+  // P4: the actions sit in a sticky bar at the top of the right column (save / redo / versions), not at the bottom
+  const actions = el('div', { class: 'card fsticky' }, el('div', { class: 'frow' }, el('label', {}, 'Name'), name),
     S.project ? el('div', { class: 'row' }, el('button', { class: 'primary', onclick: () => guard(() => save(false)) }, 'Save to library'),
-      el('button', { onclick: () => guard(() => save(true)) }, 'Save & export')) : el('p', { class: 'small muted' }, 'Create or select a project first.'),
+      el('button', { onclick: () => guard(() => save(true)) }, 'Save & export'),
+      F.source ? el('button', { id: 'forgeRedo', title: 'Rebuild the saved asset with these settings; its current result is kept as a version', onclick: () => guard(() => redo()) }, '↻ Redo this asset') : null)
+      : el('p', { class: 'small muted' }, 'Create or select a project first.'),
+    F.source ? versionsBox(root) : null,
     el('button', { class: 'small ghost', onclick: () => { choose(F.builder); renderForge(root); } }, 'Reset all'), out);
-  box.append(el('div', { class: 'card' }, sec('Variant', ...pkids), timing, colours, shape, saveSec));
+  const redo = async () => {
+    const r = await api('/api/ops/forge_redo', { body: { project: S.project, asset: F.source, patch: { params: F.params, edits: F.edits, replace: true }, name: name.value } });
+    await refreshProject(); toast('Redone — the previous result is kept as a version');
+    out.innerHTML = '';
+    out.append(el('div', { class: 'row' }, badge('Redone', 'ok'), el('span', { class: 'small muted', 'data-no-i18n': '' }, `v${r.redo?.kept_as_version ?? ''}`),
+      el('button', { class: 'small', onclick: () => emit('open-asset', F.source) }, 'Open in editor')));
+    root.querySelector('.fversions')?.replaceWith(versionsBox(root));
+  };
+  box.append(actions, el('div', { class: 'card' }, sec('Variant', ...pkids), timing, colours, shape));
   // swatches need the first preview
   const wait = setInterval(() => { if (F.prev && F.prev.base_palette) { clearInterval(wait); if (!sw.children.length) fillSwatches(); } if (!box.isConnected) clearInterval(wait); }, 100);
 }
@@ -198,4 +210,37 @@ function slider(label, value, lo, hi, step, onchange, fmt) {
   const v = el('span', { class: 'fval', 'data-no-i18n': '' }, fmt(value));
   r.oninput = () => { v.textContent = fmt(+r.value); onchange(+r.value); };
   return el('div', { class: 'frow' }, el('label', {}, label), r, v);
+}
+
+function versionsBox(root) {
+  const box = el('details', { class: 'fversions' }, el('summary', {}, 'Versions'));
+  box.addEventListener('toggle', () => guard(async () => {
+    if (!box.open || box.dataset.loaded) return;
+    box.dataset.loaded = '1';
+    const r = await api('/api/ops/asset_versions', { body: { project: S.project, asset: F.source } });
+    if (!r.versions.length) box.append(el('p', { class: 'small muted' }, 'No earlier versions yet.'));
+    for (const v of r.versions) box.append(el('div', { class: 'row small' }, el('b', { 'data-no-i18n': '' }, `v${v.version}`),
+      el('span', { class: 'muted', 'data-no-i18n': '' }, v.note || ''), v.recipe ? el('span', { class: 'mono muted', 'data-no-i18n': '' }, JSON.stringify(v.recipe.params || {})) : null,
+      el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => guard(async () => {
+        const a = await api('/api/ops/asset_restore', { body: { project: S.project, asset: F.source, version: v.version } });
+        await refreshProject(); toast('Restored');
+        const full = S.data.assets.find(x => x.id === F.source);
+        if (full?.procedural?.builder && F.builders[full.procedural.builder]) choose(full.procedural.builder, full.procedural.params, full.procedural.edits, full.id);
+        renderForge(root);
+      }) }, 'restore')));
+  }));
+  return box;
+}
+
+// "Redo" from anywhere (library, animation editor): load a saved Pixel Forge asset's recipe into the editor.
+export function openInForge(a) {
+  if (!a?.procedural?.builder) return false;
+  const go = async () => {
+    if (!F.builders) { const r = await api('/api/forge/builders'); F.builders = r.builders; F.defaults = r.edit_defaults; }
+    if (!F.builders[a.procedural.builder]) { toast('This builder is not available (its asset source is not mounted)', true); return; }
+    choose(a.procedural.builder, a.procedural.params, a.procedural.edits, a.id);
+    window.studioShowTab('forge');
+  };
+  guard(go);
+  return true;
 }

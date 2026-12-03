@@ -7,6 +7,7 @@ import queue
 import threading
 import time
 import traceback
+from contextvars import ContextVar
 from typing import Callable
 
 from .providers.base import Cancelled, GenerationError, JobContext
@@ -14,6 +15,8 @@ from .util import StudioError, check_id, new_id, now, read_json, write_json
 
 log = logging.getLogger("artstudio.jobs")
 TERMINAL = ("succeeded", "failed", "cancelled")
+# Who caused a job: "human" (studio UI / CLI), "agent" (MCP / agent HTTP channel) or "studio" (auto-continue).
+ACTOR: ContextVar[str] = ContextVar("artstudio_job_actor", default="human")
 
 
 class BudgetExceeded(StudioError):
@@ -90,7 +93,7 @@ class JobQueue:
         job = {"id": new_id("job"), "kind": kind, "label": label or kind, "project_id": project_id, "params": params,
                "status": "queued", "progress": 0.0, "message": "queued", "result": None, "error": None,
                "attempts": 0, "max_attempts": max(1, int(max_attempts)), "budget": budget, "budget_used": 0,
-               "state": {}, "log": [], "created_at": now(), "updated_at": now()}
+               "state": {}, "log": [], "by": ACTOR.get(), "created_at": now(), "updated_at": now()}
         self._save(job)
         self.q.put(job["id"])
         return job

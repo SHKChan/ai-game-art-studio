@@ -169,3 +169,15 @@ def suggested_rerun(gate: dict, reasons: list[str]) -> list[dict]:
             seen.add(key)
             out.append({"node": node, "reason": r, "hint": REWORK_HINT.get(base, "")})
     return out
+
+
+def preview_files(stage: str, outputs: dict) -> list[str]:
+    """Up to four output images (paths relative to the char3d root) that stand for a gate in lists."""
+    o = outputs or {}
+    if stage == "g1":
+        return [o["views"][v] for v in ("front", "left", "back", "right") if v in (o.get("views") or {})]
+    if stage == "g2":
+        return [x for x in o.get("renders", []) if str(x).endswith(".png")][:4]
+    if stage == "g3":
+        return [o["pixel"][d][0] for d in DIRECTIONS if (o.get("pixel") or {}).get(d)]
+    return [v for k, v in o.items() if isinstance(v, str) and v.endswith(".png")][:1]

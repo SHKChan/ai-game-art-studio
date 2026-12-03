@@ -17,8 +17,8 @@ from ..animation import create_animation_asset
 from ..providers.base import Cancelled, GenerationError, JobContext
 from ..util import StudioError, load_rgba, new_id, now, read_json
 from . import imaging
-from .graph import (ACTIONS, ATTACK_STYLES, DIRECTIONS, GRADES, PALETTE_PROFILES, REASONS, STUDIO_DIRECTION, WEAPONS,
-                    action_spec, check_actions, check_reasons, gate_preview_node, suggested_rerun)
+from .graph import (preview_files, ACTIONS, ATTACK_STYLES, DIRECTIONS, GRADES, PALETTE_PROFILES, REASONS, STUDIO_DIRECTION, WEAPONS,
+                    action_spec, check_actions, check_reasons, gate_preview_node, suggested_rerun, REWORK, REWORK_HINT)
 from .pipeline import Pipeline
 from .runners import (GPU_LOCK, BlenderRunner, ComfyRunner, StepError, ToolRunner, blender_health, tools_health)
 
@@ -148,8 +148,10 @@ class Char3DService:
                 st = data["nodes"][n["id"]]
                 if n["kind"] != "gate" or (st["status"] != status and not (status == "all" and st["status"] in ("awaiting_review", "rejected"))):
                     continue
+                src = data["nodes"][gate_preview_node(data["graph"], n["id"])]
                 item = {"project_id": p_, "character_id": cid, "gate": n["id"], "stage": n["stage"],
-                        "status": st["status"], "since": st["updated_at"], "is_test_fixture": st["is_test_fixture"]}
+                        "status": st["status"], "since": st["updated_at"], "is_test_fixture": src["is_test_fixture"],
+                        "name": self._name(p_, cid), "preview": preview_files(n["stage"], src["outputs"])}
                 if "action" in n:
                     item["action"] = n["action"]
                 if st["status"] == "rejected":
@@ -157,6 +159,30 @@ class Char3DService:
                     item.update(review=last, suggested_rerun=last.get("suggested_rerun", []))
                 out.append(item)
         return sorted(out, key=lambda x: x["since"])
+
+    def _name(self, pid: str, cid: str) -> str:
+        try:
+            return self.ws.get_character(pid, cid)["name"]
+        except StudioError:
+            return cid
+
+    def board(self, pid: str) -> list[dict]:
+        """Every character of a project that has a 3D pipeline, with node statuses (the UI's board)."""
+        out = []
+        for p_, cid in self.characters(pid):
+            data = Pipeline(self.root(p_, cid)).load()
+            nodes = []
+            for n in data["graph"]:
+                st = data["nodes"][n["id"]]
+                item = {"id": n["id"], "kind": n["kind"], "stage": n["stage"], "status": st["status"]}
+                if "action" in n:
+                    item["action"] = n["action"]
+                if n["kind"] == "gate":
+                    item["preview"] = preview_files(n["stage"], data["nodes"][gate_preview_node(data["graph"], n["id"])]["outputs"])[:1]
+                nodes.append(item)
+            out.append({"project_id": p_, "character_id": cid, "name": self._name(p_, cid), "actions": data["actions"],
+                        "profile": Pipeline(self.root(p_, cid)).profile(), "nodes": nodes})
+        return out
 
     def review_get(self, pid: str, cid: str, gate: str) -> dict:
         p = self.pipe(pid, cid)
@@ -167,6 +193,9 @@ class Char3DService:
         return {"gate": gate, "stage": g["stage"], "status": st["status"], "shows": src, "run_id": sst["run_id"],
                 "outputs": sst["outputs"], "checks": sst["checks"], "metrics": sst["metrics"],
                 "is_test_fixture": sst["is_test_fixture"], "reason_codes": list(REASONS[g["stage"]]),
+                "rework": {code: {"node": REWORK[g["stage"]][code].format(action=g.get("action") or "<action>"),
+                                  "hint": REWORK_HINT.get(code, "")} for code in REASONS[g["stage"]]},
+                "action": g.get("action"), "name": self._name(pid, cid),
                 "reviews": p.reviews(gate), "root": str(p.root)}
 
     # ------------------------------------------------------------------ input / review / rerun
@@ -236,7 +265,12 @@ class Char3DService:
         if not p.runnable(data) and not [n for n in data["graph"] if n["kind"] == "gate" and
                                         data["nodes"][n["id"]]["status"] in ("pending", "stale") and p.deps_done(data, n)]:
             return None
-        job = self.s.jobs.submit("char3d_run", {"character_id": cid}, project_id=pid, label=f"3D pipeline {cid}")
+        from ..jobs import ACTOR
+        tok = ACTOR.set("studio")
+        try:
+            job = self.s.jobs.submit("char3d_run", {"character_id": cid}, project_id=pid, label=f"3D pipeline {cid}")
+        finally:
+            ACTOR.reset(tok)
         return {"id": job["id"], "kind": job["kind"]}
 
     @staticmethod

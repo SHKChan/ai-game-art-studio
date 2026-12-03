@@ -65,6 +65,8 @@ OPS: list[Op] = [
                                   weapon=a.get("weapon") or "staff", attack_style=a.get("attack_style") or "quick_cast",
                                   grade=a.get("grade") or "witch", palette_profile=a.get("palette_profile") or "witch",
                                   auto_continue=not a.get("manual"), character_id=a.get("character"))),
+    Op("char3d_list", ("char3d", "list"), "Characters with a 3D pipeline in a project: node statuses (the studio's board).",
+       [P_PROJECT], lambda s, a: {"characters": _c3(s).board(a["project"])}),
     Op("char3d_status", ("char3d", "status"), "Pipeline nodes, statuses and what it is waiting for.",
        [P_PROJECT, P_CHAR], lambda s, a: _c3(s).status(a["project"], a["character"])),
     Op("char3d_submit", ("char3d", "submit"),
@@ -526,6 +528,19 @@ OPS += [
        lambda s, a: _brief(s, s.ws.set_decision(a["project"], a["asset"], a["decision"], a.get("note") or "")),
        human_only=True, mcp=False),
 ]
+
+
+def _mcp_status(s, a):
+    from .mcp import ROOT, install
+    info = getattr(s, "server_info", None) or {}
+    return {"clients": [install.claude_status(), install.codex_status()],
+            "project_file": (ROOT / ".mcp.json").is_file(), "url": info.get("url"),
+            "install": "python -m artstudio mcp install --client all",
+            "say": "AI Game Art Studio is available locally as an MCP tool (ai-game-art-studio). Call studio_guide first."}
+
+
+OPS += [Op("mcp_status", ("studio", "mcp"), "Is the MCP server registered with Claude Code / Codex (for the UI).", [],
+           _mcp_status, mcp=False)]
 BY_NAME = {o.name: o for o in OPS}
 
 
