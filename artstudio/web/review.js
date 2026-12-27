@@ -107,7 +107,8 @@ export async function renderInbox(root, ctx) {
       mcp && !mcp.clients.some(c => c.registered) ? el('div', { class: 'say', 'data-no-i18n': '' }, mcp.install) : null),
     pipes.length ? el('div', { class: 'card' }, el('h3', {}, '3D pipelines'), el('div', { class: 'kv' }, ...pipes),
       el('button', { class: 'ghost small', style: 'margin-top:8px', onclick: () => ctx.show('board') }, 'Open the board →')) : null,
-    el('div', { class: 'card' }, el('h3', {}, 'Work yourself'), quickStart(ctx.show)));
+    Q.items.length ? el('div', { class: 'card' }, el('h3', {}, 'Work yourself'), quickStart(ctx.show)) : null);
+  if (!Q.items.length) left.insertBefore(el('div', { class: 'worksec' }, el('div', { class: 'sec' }, el('h2', {}, 'Work yourself')), quickStart(ctx.show)), left.querySelectorAll('.sec')[1] || null);
   root.append(el('div', { class: 'ph' }, el('h1', {}, 'Review'), el('span', { class: 'muted' }, el('b', { 'data-no-i18n': '' }, String(Q.items.length)), ' ', el('span', {}, 'waiting for you'), ' · ',
     el('b', { 'data-no-i18n': '' }, String(Q.rejected.length)), ' ', el('span', {}, 'sent back'))), el('div', { class: 'ibx' }, left, right));
 }

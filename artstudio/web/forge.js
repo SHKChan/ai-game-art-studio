@@ -1,6 +1,6 @@
 // Pixel Forge: pick a builder, tweak it live (variant, size, speed, colours, outline, glow, flip, scale), save or export.
 import { t } from './i18n.js';
-import { S, api, el, toast, guard, emit, exportUrl, badge, select, waitJob, refreshProject } from './core.js';
+import { S, L, api, el, toast, guard, emit, exportUrl, badge, select, waitJob, refreshProject, modal } from './core.js';
 
 const F = { builders: null, defaults: null, builder: null, params: {}, edits: {}, prev: null, imgs: [], frame: 0, playing: true,
   zoom: 4, bg: 'checker', seq: 0, timer: null, tick: null, source: null };
@@ -40,7 +40,7 @@ function galleryPanel(root) {
   const hit = (k) => words.every(w => (k.replace(/_/g, ' ') + ' ' + (F.builders[k].tags || []).join(' ')).toLowerCase().includes(w));
   for (const [k, b] of Object.entries(F.builders)) if (hit(k)) (groups[b.group] ||= []).push(k);
   const search = el('input', { placeholder: 'search tags… (fire, dungeon, monster)', value: F.q || '', 'aria-label': 'Search builders' });
-  search.onchange = () => { F.q = search.value; renderForge(root); };
+  let sh; search.oninput = () => { clearTimeout(sh); sh = setTimeout(() => { F.q = search.value; const g = galleryPanel(root); root.querySelector('.fgallery').replaceWith(g); const i = g.querySelector('input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 220); };
   const mine = (S.data?.assets || []).filter(a => a.procedural?.builder && F.builders[a.procedural.builder]).slice(-12).reverse();
   return el('div', { class: 'card fgallery' }, el('h3', {}, 'Pixel Forge'),
     el('p', { class: 'small muted' }, 'Pick something to make, then adjust it on the right.'), search,
@@ -191,7 +191,8 @@ function renderControls(box, canvas, info, strip, root) {
       F.source ? el('button', { id: 'forgeRedo', title: 'Rebuild the saved asset with these settings; its current result is kept as a version', onclick: () => guard(() => redo()) }, '↻ Redo this asset') : null)
       : el('p', { class: 'small muted' }, 'Create or select a project first.'),
     F.source ? versionsBox(root) : null,
-    el('button', { class: 'small ghost', onclick: () => { choose(F.builder); renderForge(root); } }, 'Reset all'), out);
+    el('div', { class: 'row' }, el('button', { class: 'small', id: 'forgeIdeas', onclick: () => guard(() => ideas(root)) }, L('🎲 Ideas', '🎲 灵感变体')), F.source ? el('button', { class: 'small', onclick: () => window.studioShowTab('remix', { assets: [F.source] }) }, L('✦ Remix it', '✦ 去改造台')) : null,
+      el('button', { class: 'small ghost', onclick: () => { choose(F.builder); renderForge(root); } }, 'Reset all')), out);
   const redo = async () => {
     const r = await api('/api/ops/forge_redo', { body: { project: S.project, asset: F.source, patch: { params: F.params, edits: F.edits, replace: true }, name: name.value } });
     await refreshProject(); toast('Redone — the previous result is kept as a version');
@@ -203,6 +204,23 @@ function renderControls(box, canvas, info, strip, root) {
   box.append(actions, el('div', { class: 'card' }, sec('Variant', ...pkids), timing, colours, shape));
   // swatches need the first preview
   const wait = setInterval(() => { if (F.prev && F.prev.base_palette) { clearInterval(wait); if (!sw.children.length) fillSwatches(); } if (!box.isConnected) clearInterval(wait); }, 100);
+}
+
+// Random valid settings around the current builder; click one to load it, save several at once.
+async function ideas(root) {
+  const pickd = await modal(L('Ideas: ', '灵感变体：') + title(F.builder), close => {
+    const grid = el('div', { class: 'ideas' }), sel = new Map(), bar = el('div', { class: 'row end' });
+    const upd = () => bar.replaceChildren(el('button', { onclick: roll }, L('🎲 Again', '🎲 换一批')), el('button', { class: 'primary', disabled: !sel.size || !S.project, onclick: () => close([...sel.values()]) }, L(`Save ${sel.size} to the library`, `保存 ${sel.size} 个到资源库`)));
+    const roll = () => guard(async () => { sel.clear(); upd(); grid.replaceChildren(el('p', { class: 'muted' }, L('Drawing…', '绘制中…')));
+      const r = await api('/api/forge/variants', { body: { builder: F.builder, params: F.params, count: 12 } });
+      grid.replaceChildren(...r.variants.map((v, i) => { const c = el('div', { class: 'idea' }, el('button', { class: 'checker', title: L('Open in the editor', '载入编辑器'), onclick: () => close(v) }, el('img', { src: v.thumb, alt: '' })), el('label', { class: 'small' }, el('input', { type: 'checkbox', onchange: (e) => { e.target.checked ? sel.set(i, v) : sel.delete(i); upd(); } }), L('keep', '保留'))); return c; })); });
+    roll(); upd();
+    return el('div', {}, el('p', { class: 'small muted' }, L('Click a picture to continue with it, or tick several and save them.', '点图片可载入继续调整，也可勾选多个直接保存。')), grid, bar);
+  }, { wide: true });
+  if (!pickd) return;
+  if (!Array.isArray(pickd)) { choose(F.builder, pickd.params, pickd.edits); renderForge(root); return; }
+  for (const [i, v] of pickd.entries()) await waitJob(await api(`/api/projects/${S.project}/procedural`, { body: { builder: F.builder, params: v.params, edits: v.edits, name: `${title(F.builder)} ${i + 1}` } }));
+  await refreshProject(); toast(L(`${pickd.length} saved to the library`, `已保存 ${pickd.length} 个到资源库`)); root.querySelector('.fgallery')?.replaceWith(galleryPanel(root));
 }
 
 function slider(label, value, lo, hi, step, onchange, fmt) {

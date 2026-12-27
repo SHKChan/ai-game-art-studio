@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 import threading
 import webbrowser
 
 from .. import __version__
+from ..util import StudioError
 from . import SERVER_NAME
 from .launch import StudioCallError, StudioClient, StudioUnavailable
 
@@ -15,7 +17,8 @@ log = logging.getLogger("artstudio.mcp")
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 LOCAL = ("studio_guide", "studio_open_ui")       # answered here; the rest go to the running studio
 INSTRUCTIONS = ("AI Game Art Studio runs on this computer: 3D character pipeline with human review gates, Pixel Forge "
-                "procedural pixel art (with redo + versions), Motion Studio 2D actions, asset manager. Call studio_guide "
+                "procedural pixel art (with redo + versions), skill composer (skill_*: combine basic skills), easy drawing (draw), "
+                "Motion Studio 2D actions, asset manager, environments and settings. Call studio_guide "
                 "first. The studio starts by itself on the first call; humans review in its UI (studio_open_ui).")
 
 _TYPES = {"str": {"type": "string"}, "int": {"type": "integer"}, "bool": {"type": "boolean"},
@@ -23,15 +26,33 @@ _TYPES = {"str": {"type": "string"}, "int": {"type": "integer"}, "bool": {"type"
           "path": {"type": "string", "description": "absolute file path on this computer"}}
 
 
-def tool_defs() -> list[dict]:
+# for clients with a small tool limit (--tools core): the rest is reachable with studio_tools + studio_call
+CORE = ("studio_guide", "studio_open_ui", "studio_tools", "studio_call", "agent_rights", "project_list", "project_create", "asset_list", "asset_get", "asset_preview", "asset_import", "asset_export",
+        "forge_builders", "forge_preview", "forge_create", "forge_redo", "remix_ops", "remix_create", "skill_recipes", "skill_preview", "skill_create", "skill_change", "draw", "draw_keep", "prop_3d",
+        "motion_create", "motion_plan", "motion_generate_action", "motion_status", "submit_for_review", "wait_for_review", "job_status", "live_status")
+
+
+def _rights() -> dict:
+    """What the person allowed, read from the workspace (the studio may not run yet). Only decides which tools are shown."""
+    from ..config import load_config
+    from ..flow import AGENT_RIGHTS
+    from ..util import read_json
+    try:
+        got = read_json(load_config(os.environ.get("ARTSTUDIO_CONFIG")).workspace_path / "flow" / "flow.json").get("agent") or {}
+    except (OSError, ValueError, StudioError, AttributeError):
+        got = {}
+    return {k: bool(got.get(k, v[0])) for k, v in AGENT_RIGHTS.items()}
+
+
+def tool_defs(core: bool = False) -> list[dict]:
     from ..ops import OPS
-    out = []
+    out, rights = [], _rights()
     for op in OPS:
-        if not op.mcp or op.human_only:
+        if not op.mcp or (op.human_only and not rights.get(op.perm)) or (core and op.name not in CORE):
             continue
         props, req = {}, []
         for p in op.params:
-            if p.human_only:
+            if p.human_only and not rights["settings"]:
                 continue
             sch = dict(_TYPES.get(p.type, {}))     # json → any JSON value
             desc = " ".join(x for x in (sch.pop("description", ""), p.help, "(JSON value)" if p.type == "json" else "") if x)
@@ -44,7 +65,7 @@ def tool_defs() -> list[dict]:
             props[p.name] = sch
             if p.required:
                 req.append(p.name)
-        out.append({"name": op.name, "description": op.summary + f"  (CLI: artstudio {' '.join(op.cli)})",
+        out.append({"name": op.name, "description": op.summary.replace(" (HUMAN ONLY).", ".") + (f" Needs the permission '{op.perm}'." if op.perm else "") + f"  (CLI: artstudio {' '.join(op.cli)})",
                     "inputSchema": {"type": "object", "properties": props, "required": req}})
     return out
 
@@ -80,7 +101,8 @@ PROMPTS = {
 
 
 class Server:
-    def __init__(self, client: StudioClient | None = None, out=None):
+    def __init__(self, client: StudioClient | None = None, out=None, core: bool = False):
+        self.core = core
         self.client = client
         self.out = out or sys.stdout.buffer
         self.wlock = threading.Lock()
@@ -132,7 +154,7 @@ class Server:
         if method == "ping":
             return {}
         if method == "tools/list":
-            return {"tools": tool_defs()}
+            return {"tools": tool_defs(self.core)}
         if method == "tools/call":
             return self.call_tool(params.get("name"), params.get("arguments") or {})
         if method == "prompts/list":
@@ -155,7 +177,7 @@ class Server:
     def call_tool(self, name: str, args: dict) -> dict:
         from ..ops import BY_NAME, guide
         op = BY_NAME.get(name)
-        if not op or not op.mcp or op.human_only:
+        if not op or not op.mcp:
             return _error(f"Unknown tool {name}")
         try:
             if name == "studio_guide":
@@ -170,8 +192,8 @@ class Server:
             timeout = 600.0
             if name == "wait_for_review":
                 timeout = min(int(args.get("timeout") or 300), 3600) + 60
-            elif name == "job_status":
-                timeout = min(int(args.get("wait") or 0), 600) + 60
+            elif name in ("job_status", "draw", "env_start"):
+                timeout = min(int(args.get("wait") or 0), 600) + 120
             res = c.call(name, args, timeout=timeout)
             note = None
             if c.started_now and not self.announced:
@@ -216,9 +238,12 @@ def serve(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python -m artstudio.mcp")
     ap.add_argument("--config", help="studio.config.json path")
+    ap.add_argument("--tools", choices=("all", "core"), default=os.environ.get("ARTSTUDIO_MCP_TOOLS") or "all", help="core = a short list, for clients with a tool limit")
     a = ap.parse_args(argv or [])
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
-    srv = Server(StudioClient(a.config) if a.config else None)
+    if a.config:
+        os.environ["ARTSTUDIO_CONFIG"] = a.config
+    srv = Server(StudioClient(a.config) if a.config else None, core=a.tools == "core")
     for line in sys.stdin.buffer:
         srv.handle_line(line)
     return 0

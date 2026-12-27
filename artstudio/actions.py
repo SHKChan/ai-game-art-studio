@@ -17,6 +17,7 @@ import re
 
 from .animation import TEMPLATES
 from .processing.sheet import grid_for
+from .flow import plan_defaults
 from .codex_cli import CodexError, exec_text, extract_json
 from .prompts import (BASE_NEGATIVE, BASE_NEGATIVE_ZH, CAMERA_ZH, DIRECTION_TEXT, DIRECTION_TEXT_ZH, POSES_ZH, STYLE_TEXT,
                       STYLE_TEXT_ZH, character_block, character_block_zh)
@@ -103,7 +104,7 @@ def load_plan(ws, pid: str, cid: str) -> dict:
     if p.is_file():
         return read_json(p)
     return {"character_id": cid, "identity": "", "identity_source": "", "language": "", "actions": [],
-            "settings": dict(DEFAULT_SETTINGS), "updated_at": now()}
+            "settings": plan_defaults(ws), "updated_at": now()}
 
 
 def clean_action(a: dict, lang: str = "en") -> dict:
@@ -253,16 +254,17 @@ Actions:
 
 def write_prompts(ws, pid: str, cid: str, method: str = "template", *, action_ids: list[str] | None = None,
                   reference=None, mode: str = "pixel", lang: str = "en", codex_bin: str = "", timeout: int = 300,
-                  cancel_check=None) -> dict:
-    """Fill identity + per-action poses/prompts. method: codex (reads the reference image) | template."""
+                  cancel_check=None, writer=None) -> dict:
+    """Fill identity + per-action poses/prompts. method: codex (reads the reference image) | template | the id of a
+    text connection, whose ``writer(instructions, images) -> text`` is used the same way as Codex."""
     c = ws.get_character(pid, cid)
     plan = load_plan(ws, pid, cid)
     plan["language"] = lang
     targets = [a for a in plan["actions"] if not action_ids or a["id"] in action_ids]
     if not targets:
         raise StudioError("No actions in the plan; add at least one action first")
-    if method == "codex":
-        if reference is None:
+    if method == "codex" or writer:
+        if reference is None and not writer:
             raise StudioError("Codex prompt writing needs a reference image (approve a character master first)")
         listing = "\n".join(
             f"- id={a['id']}; name={a['name']}; frames={a['frames']}; grid={layout(a)[0]} columns x {layout(a)[1]} rows; "
@@ -272,12 +274,14 @@ def write_prompts(ws, pid: str, cid: str, method: str = "template", *, action_id
         instr = (CODEX_INSTRUCTIONS.replace("{language}", "Simplified Chinese" if _is_zh(lang) else "English")
                  .replace("{style}", (c.get("visual_style") or "") + " " + STYLE_TEXT[mode])
                  .replace("{camera}", CAMERA_EN.get(c.get("camera", "side"), "side view")).replace("{actions}", listing))
+        if writer and not plan.get("identity") and c.get("description"):
+            instr += f"\nWhat is known about the character: {character_block(c)}\n"     # for models that cannot see the image
         try:
-            data = extract_json(exec_text(instr, [reference], codex_bin=codex_bin, timeout=timeout, cancel_check=cancel_check))
+            data = extract_json(writer(instr, [reference] if reference else [])) if writer else extract_json(exec_text(instr, [reference], codex_bin=codex_bin, timeout=timeout, cancel_check=cancel_check))
         except CodexError as e:
-            raise StudioError(f"Codex prompt writing failed: {e}", code="codex_failed") from e
+            raise StudioError(f"{'Prompt' if writer else 'Codex prompt'} writing failed: {e}", code="codex_failed") from e
         if isinstance(data.get("identity"), str) and data["identity"].strip():
-            plan["identity"], plan["identity_source"] = data["identity"].strip()[:4000], "codex"
+            plan["identity"], plan["identity_source"] = data["identity"].strip()[:4000], "ai" if writer else "codex"
         by_id = {str(x.get("id")): x for x in data.get("actions", []) if isinstance(x, dict)}
         for a in targets:
             got = by_id.get(a["id"], {})
@@ -287,7 +291,7 @@ def write_prompts(ws, pid: str, cid: str, method: str = "template", *, action_id
             fallback = strip_prompt(c, plan, a, mode, lang)
             a["prompt"] = str(got.get("prompt") or "").strip() or fallback["positive"]
             a["negative"] = fallback["negative"]
-            a["prompt_source"] = "codex" if got.get("prompt") else "template"
+            a["prompt_source"] = ("ai" if writer else "codex") if got.get("prompt") else "template"
             a["status"] = "prompted" if a["status"] in ("draft", "prompted", "failed") else a["status"]
     elif method == "template":
         for a in targets:

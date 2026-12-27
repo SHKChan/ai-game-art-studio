@@ -204,10 +204,10 @@ def build_parser():
     an.add_argument("--frames", type=int)
     an.add_argument("--loop", action="store_true")
     an.add_argument("--direction", help="add: facing (default: the character's first direction)")
-    an.add_argument("--method", default="template", choices=["codex", "template"], help="prompts: codex reads the reference image")
+    an.add_argument("--method", default="template", help="prompts: template | codex (reads the reference image) | auto | a text connection id")
     an.add_argument("--language", choices=["en", "zh-CN"])
     an.add_argument("--actions", nargs="*", help="limit to these action ids")
-    an.add_argument("--provider", default="codex", help="generate: codex | comfyui | mock")
+    an.add_argument("--provider", default="codex", help="generate: auto | codex | comfyui | a connection id | profile:<id> | mock")
     an.add_argument("--workflow")
     an.add_argument("--params", default="{}", help="generate: provider params JSON (ComfyUI: checkpoint, denoise, cell ...)")
     an.add_argument("--budget", type=int, help="generate: max generation calls (default: number of actions)")
@@ -284,10 +284,21 @@ def _run(args, cfg, Studio):
         srv = make_server(studio, host, port, auto_port=args.auto_port)
         info = publish_server_info(studio, srv)
         print(f"AI Game Art Studio running at {info['url']}  (workspace: {studio.ws.root}, assets_local: {studio.cfg.assets_local_path})", flush=True)
+        if studio.cfg.envs.comfyui_autostart:
+            import threading
+
+            def autostart():
+                try:
+                    studio.envs.start()
+                except Exception as e:  # noqa: BLE001 - the studio works without it; the reason is shown on the Environments page
+                    print(f"ComfyUI was not started: {e}", file=sys.stderr, flush=True)
+            threading.Thread(target=autostart, daemon=True).start()
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            studio.envs.shutdown()
         return 0
     s = Studio(cfg, workers=1, config_path=args.config)
     a = args

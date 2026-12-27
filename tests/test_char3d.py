@@ -257,7 +257,7 @@ class OpsTests(unittest.TestCase):
         names = [o["name"] for o in ops.describe()]
         for n in ("char3d_create", "char3d_submit", "char3d_run", "char3d_rerun", "review_queue", "char3d_review"):
             self.assertIn(n, names)
-        self.assertFalse(ops.BY_NAME["char3d_review"].mcp)
+        self.assertTrue(ops.BY_NAME["char3d_review"].human_only)      # agents only after the person allowed it (tests/test_easy.py)
         from artstudio.cli import build_parser
         a = build_parser().parse_args(["char3d", "rerun", "--project", "p", "--character", "c", "--node", "slice",
                                        "--params", '{"slot_order": "front,right,back,left"}'])

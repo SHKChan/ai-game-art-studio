@@ -5,7 +5,65 @@ versions follow [Semantic Versioning](https://semver.org/). The current version 
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-27
+
 ### Added
+- **AI easel** (docs/easy.md): ComfyUI and TripoSR without nodes or settings. One job installs the program, starts it and downloads
+  a model that fits the graphics card; then: what, which look, one sentence (Chinese or English), draw. Built-in Chinese → English
+  word list, automatic settings per model, "change it", cut-out on uneven backgrounds, real pixels, straight to Motion Studio or 3D.
+- **Picture to 3D**: checks the picture first, 3D view in the page (WebGL2, no library), `.glb` download.
+- **Errors in plain words** with buttons that fix them (draw smaller, memory-saving mode, start, mirror, repair).
+- **Live dashboard** and progress pill: picture while it is drawn, step, speed, time left, graphics card, ComfyUI queue, log.
+- **Skill composer** (docs/skills.md): two basic skills + how they meet = a new one ("lightning strikes, the ground turns to lava").
+  6 recipes, 8 ready-made combinations, timeline, stays editable, own skills can be combined again.
+- **Agents can do everything the pages can** (`artstudio/ops_studio.py`, 70+ new operations, docs/mcp.md), with six permissions the
+  person switches on *Agent access*. `--tools core` + `studio_tools` / `studio_call` for clients with a small tool limit. A test
+  fails when a new changing UI route has no operation.
+- Tests: `tests/test_easy.py`, `tests/ui_easy_playwright.py`; the mock ComfyUI sends preview pictures.
+
+### Changed
+- Approvals, installs, settings and deleting for good were impossible for agents; now they are off by default and can be allowed.
+  A decision taken by an agent is recorded as the agent's.
+- The studio starts ComfyUI with `--preview-method auto`.
+
+### Fixed
+- The Hugging Face token was sent to a mirror when one was set; it now goes to huggingface.co only.
+- Prop 3D: pictures with an uneven background were refused as "not a solid colour".
+
+## [0.10.0] — 2026-12-27
+
+### Added
+- **Environments** (`artstudio/envs/`, docs/workbench.md): one-click install, start / stop, log and adoption of ComfyUI; one-click
+  TripoSR without build tools; resumable model downloads; GPU and disk report. Installs run in their own job lane.
+- **Connections**: OpenAI-compatible, Gemini, Stable Diffusion WebUI, extra ComfyUI servers and free-form HTTP endpoints as
+  generators; OpenAI-compatible chat servers (Ollama, LM Studio …) as prompt writers. Keys are kept outside config and workspace.
+- **Settings page** for `studio.config.json` with validation; changes apply without a restart where possible.
+- **AI flow**: generator per stage, profiles, prompt rules, "wait for my go", daily limits, usage, pausable queue, edit before
+  start, run again with changes, and a record of the prompt, parameters and raw picture of every call.
+- **Remix**: 29 steps (colour, shape, motion, combining), 20 ready-made looks, own looks, batches, AI redraw, 3D turnaround of
+  props; Pixel Forge "Ideas".
+- **Library**: collections, favourites, saved searches, details with origin, multi-select actions, keyboard, trash with undo,
+  duplicates, disk use, copy / move between projects, drop files anywhere to import.
+- Ops / MCP tools: `remix_ops`, `remix_preview`, `remix_create`, `remix_ai`, `forge_variants`, `library_batch`,
+  `library_collections`, `trash_restore`, `flow_status`, `env_status`. Workflows `sd-text-to-image-lora`, `sd-image-to-image-lora`.
+- Tests: `tests/test_workbench.py` (40), `tests/ui_workbench_playwright.py`, doubles `fake_ai_server.py`, `fake_triposr.py`.
+
+### Changed
+- Motion Studio, the animation editor and manual generation offer every generator and profile, with model lists read from the
+  ComfyUI server instead of typed file names and raw JSON. "Generation & workflows" moved to AI flow.
+- Library: a click selects and shows details, a double click opens the editor.
+- `provider` of the motion ops defaults to `auto` (route of the stage, else codex).
+- Job files are cached for listings; job lists carry `calls` instead of the full trace.
+
+### Fixed
+- **ComfyUI img2img never started on a real server**: uploads go to a subfolder that `/object_info` does not list, so the check
+  before the run rejected them as invalid. Found with ComfyUI 0.50.
+- ComfyUI's plain routes are deprecated; `/api/…` is used when the server has it.
+- A page opened twice in quick succession (reload + click, double click in the menu) showed its content twice.
+- Animation editor wider than the window; "null" shown for frames without generation data; stale asset count in the project menu;
+  text typed into Motion Studio could be lost when the page refreshed itself.
+
+### Added (earlier phases P1–P4)
 - **New UI shell, phase P4** (`artstudio/web/`): left navigation (Review · Characters · Pixel Forge · Asset manager ·
   Export; Agent activity · System & settings) with a sub-menu per section instead of 10 top tabs and "More tools";
   top bar with project, Ctrl+K command palette and three health dots (ComfyUI / Blender / Codex) that explain why and

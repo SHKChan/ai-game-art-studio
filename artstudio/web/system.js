@@ -1,6 +1,6 @@
 // System & settings: service health (with the reason and the fix), agent (MCP) registration, project settings and
 // the danger zone. loadHealth() also fills the three health dots in the top bar.
-import { S, api, el, toast, guard, refreshProject, select, on } from './core.js';
+import { S, L, api, el, toast, guard, refreshProject, select, on } from './core.js';
 import { op, copy } from './review.js';
 
 let H = null;      // last system_health result (Blender / Python tools / ComfyUI)
@@ -54,7 +54,8 @@ export async function renderSystem(root, ctx) {
   const row = (ok, name, text) => el('div', { class: 'hrow2' }, el('b', { class: ok === null ? 'unk' : ok ? '' : 'bad' }),
     el('div', {}, el('b', {}, name), el('div', { class: 'small ' + (ok ? 'muted' : ''), 'data-no-i18n': '' }, text || '')));
   const services = el('div', { class: 'card' }, el('h3', {}, 'Services'),
-    ...S.providers.map(p => row(p.status.available, p.id, p.status.available ? Object.entries(p.status.details || {}).filter(([, v]) => typeof v !== 'object').map(([k, v]) => `${k}: ${v}`).join(' · ') : p.status.reason)),
+    ...S.providers.map(p => row(p.status.available, p.name, p.status.available ? Object.entries(p.status.details || {}).filter(([k, v]) => v != null && typeof v !== 'object' && !['verified', 'engine', 'note', 'is_mock'].includes(k)).map(([k, v]) => `${k}: ${v}`).join(' · ') : p.status.reason)),
+    el('div', { class: 'row' }, el('button', { class: 'primary', onclick: () => ctx.show('envs') }, L('Install / start ComfyUI', '部署 / 启动 ComfyUI')), el('button', { onclick: () => ctx.show('connections') }, L('Connections', 'API 与接口')), el('button', { onclick: () => ctx.show('settings') }, L('Settings', '参数设置'))),
     H ? [row(H.blender.ok, 'Blender (3D pipeline)', detail(H.blender)), row(H.python_tools.ok, 'Python tools (scipy)', detail(H.python_tools)),
       row(H.comfyui.ok, 'ComfyUI for the 3D pipeline', detail(H.comfyui)), row(null, 'GPU lock', H.gpu_lock.busy ? 'busy' : 'free — ComfyUI and Blender never run at the same time')] : null,
     el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { onclick: () => guard(async () => { await loadHealth(true); toast('Checked'); renderSystem(root, ctx); }) }, 'Check again (incl. ComfyUI models)')));

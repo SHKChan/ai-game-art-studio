@@ -536,7 +536,9 @@ class Workspace:
         if decision not in ("approved", "rejected", "pending"):
             raise StudioError("decision must be approved, rejected or pending")
         a = self.get_asset(pid, aid)
-        a["qa"]["manual"] = {"decision": decision, "note": note, "at": now()}
+        from .jobs import ACTOR
+        by = ACTOR.get()
+        a["qa"]["manual"] = {"decision": decision, "note": note, "at": now(), **({"by": by} if by != "human" else {})}
         a["status"] = {"approved": "approved", "rejected": "rejected", "pending": "candidate"}[decision]
         return self.save_asset(a)
 

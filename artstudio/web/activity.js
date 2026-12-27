@@ -1,5 +1,5 @@
 // Agent activity: what the agent (and you, and the studio itself) ran, when, how it went. Replaces the jobs dock.
-import { S, api, el, guard, badge, emit, on, refreshProject } from './core.js';
+import { S, api, el, guard, badge, emit, on, refreshProject, L } from './core.js';
 import { tError } from './i18n.js';
 import { loadQueue } from './review.js';
 
@@ -32,15 +32,18 @@ function drawList(list) {
       el('div', { class: 'row' },
         live ? el('button', { class: 'small', onclick: () => guard(async () => { await api(`/api/jobs/${j.id}/cancel`, { body: {} }); poll(); }) }, 'Cancel') : null,
         ['failed', 'cancelled'].includes(j.status) ? el('button', { class: 'small', onclick: () => guard(async () => { await api(`/api/jobs/${j.id}/retry`, { body: {} }); poll(); }) }, 'Retry') : null,
-        j.result?.asset_id ? el('button', { class: 'small', onclick: () => emit('open-asset', j.result.asset_id) }, 'Open') : null)));
+        j.result?.asset_id ? el('button', { class: 'small', onclick: () => emit('open-asset', j.result.asset_id) }, 'Open') : null,
+        el('button', { class: 'small', onclick: () => window.studioShowTab('queue', { job: j.id }) }, L('Details', '详情')))));
   }
 }
 
 async function poll() {
   clearTimeout(timer);
   try {
-    if (S.project) last = await api('/api/jobs?limit=60&project=' + S.project);
-    const live = last.some(j => ['queued', 'running'].includes(j.status));
+    last = (await api('/api/jobs?limit=80')).filter(j => !j.project_id || j.project_id === S.project);
+    S.jobs = last; emit('jobs-list', last);
+    const live = last.some(j => ['queued', 'running'].includes(j.status)), held = last.filter(j => j.status === 'held').length;
+    const nh = document.getElementById('nHeld'); if (nh) nh.textContent = held || '';
     const dot = document.getElementById('liveDot'); if (dot) dot.hidden = !live;
     const list = document.getElementById('actList'); if (list?.isConnected) drawList(list);
     if (wasLive && !live) { await refreshProject(); await loadQueue(); }

@@ -68,6 +68,25 @@ class Char3DConfig:
 
 
 @dataclass
+class EnvsConfig:
+    """Local AI environments the studio can install and run (artstudio.envs). See docs/workbench.md."""
+    root: str = ""                  # where one-click installs go (default: %LOCALAPPDATA% / ~/.local/share)
+    comfyui_dir: str = ""           # ComfyUI folder (installed here or adopted)
+    comfyui_python: str = ""        # its Python (default: found next to it)
+    comfyui_vram: str = "auto"      # auto | highvram | normalvram | lowvram | novram | cpu
+    comfyui_args: str = ""          # extra command-line flags for main.py
+    comfyui_autostart: bool = False # start the managed ComfyUI together with the studio
+    comfyui_stop_on_exit: bool = True
+    triposr_dir: str = ""
+    triposr_python: str = ""
+    triposr_device: str = "auto"    # auto | cuda | cpu
+    torch_backend: str = "auto"     # uv --torch-backend: auto detects the GPU driver; cpu, cu126, cu130 ...
+    pip_index: str = ""             # PyPI mirror
+    hf_endpoint: str = "https://huggingface.co"
+    github_proxy: str = ""          # prefix for GitHub downloads where GitHub is slow
+
+
+@dataclass
 class Config:
     workspace: str = ""
     assets_local: str = ""
@@ -84,6 +103,9 @@ class Config:
     codex_timeout: int = 300        # seconds per Codex call (prompt writing / image generation)
     blender_bin: str = ""           # Blender 5.3+ executable (3D pipeline); default: PATH / Program Files
     char3d: Char3DConfig = field(default_factory=Char3DConfig)
+    envs: EnvsConfig = field(default_factory=EnvsConfig)
+    connections: list = field(default_factory=list)   # custom API / local endpoints (artstudio.connections)
+    job_workers: int = 2            # parallel local jobs (restart needed)
 
     @property
     def workspace_path(self) -> Path:
@@ -109,7 +131,7 @@ class Config:
 
 def _merge(cfg: Config, data: dict) -> None:
     for k, v in data.items():
-        if k in ("comfyui", "char3d") and isinstance(v, dict):
+        if k in ("comfyui", "char3d", "envs") and isinstance(v, dict):
             sub = getattr(cfg, k)
             for ck, cv in v.items():
                 if hasattr(sub, ck):
@@ -201,6 +223,31 @@ def save_config_fields(updates: dict, path: str | os.PathLike | None = None) -> 
     for k, v in updates.items():
         if k in _WRITABLE_KEYS:
             data[k] = v
+    write_json(p, data)
+    return p
+
+
+def save_config_tree(updates: dict, path: str | os.PathLike | None = None) -> Path:
+    """Write dotted keys ("comfyui.url": ...) into studio.config.json, keeping everything else. Callers validate
+    the keys first (artstudio.settings / artstudio.connections)."""
+    from .util import StudioError, write_json
+    p = config_file_path(path)
+    data = {}
+    if p.is_file():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise StudioError(f"{p.name} is not valid JSON ({e}); fix or remove it first", code="bad_config") from None
+        if not isinstance(data, dict):
+            raise StudioError("Config file must be a JSON object", code="bad_request")
+    for dotted, v in updates.items():
+        cur = data
+        *parents, leaf = dotted.split(".")
+        for k in parents:
+            if not isinstance(cur.get(k), dict):
+                cur[k] = {}
+            cur = cur[k]
+        cur[leaf] = v
     write_json(p, data)
     return p
 

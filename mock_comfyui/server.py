@@ -65,6 +65,21 @@ OBJECT_INFO = {
 }
 
 
+def preview(t: float) -> bytes:
+    """Blurred fixture that gets sharper: stands for the latent preview of a real server."""
+    import io
+
+    from PIL import Image, ImageFilter
+    with Image.open(FIXTURES["pose"]) as im:
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (150, 150, 150, 255))
+        bg.alpha_composite(im)
+        bg.thumbnail((192, 192))
+    b = io.BytesIO()
+    bg.convert("RGB").filter(ImageFilter.GaussianBlur((1 - t) * 14)).save(b, "JPEG")
+    return b.getvalue()
+
+
 class State:
     def __init__(self, workdir: Path, scenario: str = "ok", step_delay: float = 0.02):
         self.dir = workdir
@@ -91,9 +106,11 @@ class State:
         if not c:
             return
         sock, lock = c
-        data = json.dumps(msg).encode()
+        data = msg if isinstance(msg, bytes) else json.dumps(msg).encode()
         n = len(data)
         hdr = struct.pack("!BB", 0x81, n) if n < 126 else (struct.pack("!BBH", 0x81, 126, n) if n < 65536 else struct.pack("!BBQ", 0x81, 127, n))
+        if isinstance(msg, bytes):      # binary frame
+            hdr = b"\x82" + hdr[1:]
         try:
             with lock:
                 sock.sendall(hdr + data)
@@ -179,6 +196,8 @@ class State:
                         self.drop(cid)  # simulate a dropped WebSocket; execution continues server-side
                     time.sleep(self.step_delay * (5 if scenario == "slow" else 1))
                     self.send(cid, {"type": "progress", "data": {"value": st, "max": steps, "prompt_id": pid, "node": nid}})
+                    if item.get("preview"):       # like ComfyUI: event 1, format 1 (JPEG), picture
+                        self.send(cid, struct.pack(">II", 1, 1) + preview(st / steps))
                 if scenario == "fail":
                     err = {"prompt_id": pid, "node_id": nid, "node_type": "KSampler", "exception_message": "MOCK: simulated CUDA out of memory",
                            "exception_type": "torch.OutOfMemoryError", "traceback": [], "current_inputs": {}, "current_outputs": {}}
@@ -303,7 +322,8 @@ def make_handler(state: State):
                     return self._json(400, {"error": err, "node_errors": node_errors})
                 with state.lock:
                     state.counter += 1
-                    item = {"prompt_id": str(uuid.uuid4()), "number": state.counter, "client_id": data.get("client_id", ""), "prompt": prompt}
+                    item = {"prompt_id": str(uuid.uuid4()), "number": state.counter, "client_id": data.get("client_id", ""), "prompt": prompt,
+                            "preview": (data.get("extra_data") or {}).get("preview_method") not in (None, "none")}
                     state.queue.append(item)
                 state.work.put(item)
                 return self._json(200, {"prompt_id": item["prompt_id"], "number": item["number"], "node_errors": {}})

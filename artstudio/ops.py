@@ -37,6 +37,7 @@ class Op:
     human_only: bool = False
     mcp: bool = True
     tags: tuple = field(default_factory=tuple)
+    perm: str = ""             # permission an agent needs (flow.AGENT_RIGHTS)
 
 
 def _c3(s):
@@ -422,7 +423,7 @@ def _motion_create(s, a):
     c = s.create_character_from_description(a["project"], a["name"], a["description"], art_style=a.get("style") or "pixel",
                                             view=a.get("view") or "side", visual_style=a.get("notes") or "")
     n = max(1, min(8, int(a.get("count") or 4)))
-    job = s.jobs.submit("reference_candidates", {"character_id": c["id"], "provider_id": a.get("provider") or "codex",
+    job = s.jobs.submit("reference_candidates", {"character_id": c["id"], "provider_id": a.get("provider") or "auto",
                                                  "count": n, "note": ""}, project_id=a["project"], budget=n,
                         label=f"{n} reference candidates via {a.get('provider') or 'codex'}")
     return {"character_id": c["id"], "job": _job_brief(job),
@@ -473,14 +474,15 @@ def _motion_generate(s, a, ids=None):
     ids = ids or a.get("actions") or [x["id"] for x in plan["actions"]]
     retries = plans.plan_settings(plan)["max_retries"]
     budget = a.get("budget") if a.get("budget") is not None else len(ids) * (1 + retries)
-    prov = a.get("provider") or "codex"
+    prov = a.get("provider") or "auto"
     job = s.jobs.submit("batch_actions", {"character_id": a["character"], "action_ids": ids, "provider_id": prov,
                                           "workflow_id": a.get("workflow"), "params": a.get("params") or {}},
                         project_id=a["project"], budget=int(budget), label=f"generate {', '.join(ids)[:60]} via {prov}")
     return {"job": _job_brief(job), "budget": budget}
 
 
-P_PROVIDER = Param("provider", default="codex", help="codex | comfyui | mock (mock = labelled test fixture, never art)")
+P_PROVIDER = Param("provider", help="default auto = the generator the person chose for this stage in AI flow (else codex); or codex | comfyui | "
+                   "a connection id from flow_status | profile:<id> | mock (labelled test fixture, never art)")
 OPS += [
     Op("motion_create", ("motion", "create"), "Motion Studio character from a reference image (locked at once) or a "
        "description (queues reference candidates; a person picks one).",
@@ -499,7 +501,7 @@ OPS += [
        _motion_plan),
     Op("motion_prompts", ("motion", "prompts"), "Write the per-action sheet prompts (template = instant; codex = reads "
        "the reference image, queued job).",
-       [P_PROJECT, P_CHAR, Param("method", choices=("template", "codex"), default="template"), Param("actions", "list"),
+       [P_PROJECT, P_CHAR, Param("method", default="template", help="template | codex | auto | a text connection id"), Param("actions", "list"),
         Param("language", choices=("en", "zh-CN"))], _motion_prompts),
     Op("motion_generate_action", ("motion", "generate"), "Generate actions (one sheet per action, cut + cleaned locally) "
        "as a budgeted background job.",
@@ -541,6 +543,87 @@ def _mcp_status(s, a):
 
 OPS += [Op("mcp_status", ("studio", "mcp"), "Is the MCP server registered with Claude Code / Codex (for the UI).", [],
            _mcp_status, mcp=False)]
+
+
+# ---------------------------------------------------------------- remix, library, AI flow, environments
+def _remix_ops(s, a):
+    from .remix import describe_ops
+    return {**describe_ops(), "presets": [{k: p.get(k) for k in ("id", "group", "name", "chain")} for p in s.remix_presets()],
+            "example": [{"op": "gradient_map", "dark": "#12305e", "mid": "#3f9be0", "light": "#e4fbff"}, {"op": "outline", "width": 1, "color": "#0b1424"}]}
+
+
+def _chain(s, a) -> list:
+    if a.get("preset"):
+        p = next((p for p in s.remix_presets() if p["id"] == a["preset"]), None)
+        if not p:
+            raise StudioError(f"Unknown preset {a['preset']}; see remix_ops", code="bad_request")
+        return p["chain"] + (a.get("chain") or [])
+    return a.get("chain") or []
+
+
+def _remix_preview(s, a):
+    r = s.remix_preview(a["project"], a["asset"], _chain(s, a))
+    return {**{k: r[k] for k in ("durations", "size", "loop", "palette", "source_palette", "notes", "chain")}, "frames": len(r["frames"]),
+            "images": [_png_url(_strip(_decode_frames(r["frames"])))], "saved": False}
+
+
+def _flow_status(s, a):
+    o = s.flow.overview()
+    return {"routes": o["routes"], "hold": o["hold"], "daily_limit": o["daily_limit"], "provider_limits": o["provider_limits"], "today": o["usage"]["today"],
+            "queue": o["queue"], "profiles": [{k: p.get(k) for k in ("id", "name", "provider_id", "workflow_id", "note")} for p in o["profiles"]],
+            "generators": [{"id": p["id"], "name": p["name"], "available": p["status"]["available"], "reason": p["status"]["reason"]}
+                           for p in s.registry.describe() if p["kind"] in ("image_generation", "test_fixture")], "prompt_writers": o["writers"]}
+
+
+def _env_status(s, a):
+    st = s.envs.status()
+    return {"gpu": st["gpu"], "disk": st["disk"], "components": [{k: c.get(k) for k in ("id", "state", "version", "url", "dir")} for c in st["components"]],
+            "note": "A person installs environments in the studio: System & settings → Environments."}
+
+
+P_CHAIN = Param("chain", "json", help='steps, e.g. [{"op":"adjust","hue":40},{"op":"outline"}]; see remix_ops')
+P_PRESET = Param("preset", help="ready-made look from remix_ops (applied before chain)")
+OPS += [
+    Op("remix_ops", ("remix", "ops"), "Remix steps (recolour, outline, glow, motion, layering ...) with parameters, and ready-made looks.", [], _remix_ops),
+    Op("remix_preview", ("remix", "preview"), "Apply a chain of steps to an existing asset and return the picture; saves nothing.",
+       [P_PROJECT, P_ASSET, P_CHAIN, P_PRESET], _remix_preview),
+    Op("remix_create", ("remix", "create"), "Make a new asset from an existing one with a chain of steps (works on linked assets too; the result is an owned "
+       "copy that keeps its origin). replace=true changes the asset itself and keeps the old state as a version.",
+       [P_PROJECT, P_ASSET, P_CHAIN, P_PRESET, Param("name"), Param("replace", "bool"), P_PREVIEW],
+       lambda s, a: _brief(s, s.remix_save(a["project"], a["asset"], _chain(s, a), a.get("name"), bool(a.get("replace"))), a.get("preview"))),
+    Op("remix_ai", ("remix", "ai"), "Redraw assets with a generator, following an instruction (budgeted job; frames keep place, size and timing).",
+       [P_PROJECT, Param("assets", "list", required=True), Param("prompt", required=True, help="what should change"), P_PROVIDER, Param("workflow"),
+        Param("params", "json"), Param("strength", help="0.1 = small change .. 1 = free redraw (default 0.5)"), P_CHAIN, Param("keep_palette", "bool"),
+        Param("budget", "int", help="max generation calls (default: one per asset)")],
+       lambda s, a: _job_brief(s.jobs.submit("remix_ai", {"asset_ids": a["assets"], "prompt": a["prompt"], "provider_id": a.get("provider") or "auto",
+                                                          "workflow_id": a.get("workflow"), "params": a.get("params") or {}, "strength": float(a.get("strength") or 0.5),
+                                                          "chain": a.get("chain") or [], "keep_palette": bool(a.get("keep_palette"))},
+                                             project_id=a["project"], budget=a.get("budget") or len(a["assets"]), label=f"AI redraw: {a['prompt'][:50]}"))),
+    Op("forge_variants", ("forge", "variants"), "Random valid settings around a Pixel Forge builder, for ideas (pictures + the params / edits to create them).",
+       [Param("builder", required=True), Param("params", "json"), Param("count", "int", default=6), Param("seed", "int")],
+       lambda s, a: (lambda r: {"seed": r["seed"], "variants": [{k: v for k, v in x.items() if k != "thumb"} for x in r["variants"]],
+                                "images": [_png_url(_strip(_decode_frames([x["thumb"] for x in r["variants"]])))] if r["variants"] else []})(
+           s.forge_variants(a["builder"], a.get("params"), a.get("count") or 6, a.get("seed")))),
+    Op("library_batch", ("assets", "batch"), "One change on many assets: tag_add / tag_remove (value = list), favorite, unfavorite, collect / uncollect "
+       "(value = collection id), character, type, rename (value may use {name} {n} {nn}), duplicate, copy_to (value = project).",
+       [P_PROJECT, Param("action", required=True, choices=("tag_add", "tag_remove", "favorite", "unfavorite", "collect", "uncollect", "character", "type",
+                                                         "rename", "duplicate", "copy_to")),
+        Param("assets", "list", required=True), Param("value", "json", help="JSON: a string or a list")],
+       lambda s, a: s.library.batch(a["project"], a["action"], a["assets"], a.get("value"))),
+    Op("library_collections", ("assets", "collections"), "Collections and favourites of a project; with name: create one (assets = first members).",
+       [P_PROJECT, Param("name"), Param("assets", "list")],
+       lambda s, a: s.library.save_collection(a["project"], a["name"], None, a.get("assets")) if a.get("name") else s.library.get(a["project"])),
+    Op("trash_restore", ("assets", "untrash"), "Assets in the trash; with keys: put them back.", [Param("project"), Param("keys", "list")],
+       lambda s, a: s.library.trash_restore(a["keys"]) if a.get("keys") else s.library.trash_list(a.get("project"))),
+    Op("flow_status", ("studio", "flow"), "AI flow: which generator each stage uses, limits, today's calls, queue, available generators.", [], _flow_status),
+    Op("env_status", ("studio", "envs"), "Local AI environments (ComfyUI, TripoSR): installed, running, GPU, disk.", [], _env_status),
+]
+from . import ops_studio  # noqa: E402  (needs the helpers above)
+
+OPS += ops_studio.OPS
+for _o in OPS:          # decisions of a person: agents may only take them after the person allowed it
+    if _o.human_only:
+        _o.mcp, _o.perm = True, "settings" if _o.name.startswith("source_") else "review"
 BY_NAME = {o.name: o for o in OPS}
 
 
@@ -565,7 +648,8 @@ def coerce(op: Op, raw: dict) -> dict:
             try:
                 v = json.loads(v)
             except ValueError:
-                raise StudioError(f"{p.name} must be JSON", code="bad_request") from None
+                if p.name not in ("value", "a", "b"):       # a plain word is fine here (library_batch, skill sources)
+                    raise StudioError(f"{p.name} must be JSON", code="bad_request") from None
         elif p.type == "list" and isinstance(v, str):
             v = [x for x in v.replace(",", " ").split() if x]
         if p.choices and v not in p.choices:
@@ -578,19 +662,21 @@ def call(studio, name: str, raw: dict, *, human: bool = False):
     op = BY_NAME.get(name)
     if not op:
         raise StudioError(f"Unknown operation {name}", code="bad_request")
-    if op.human_only and not human:
-        raise StudioError(f"{name} is a human decision (use the studio UI, or the CLI with --i-am-human)",
+    if (op.human_only or op.perm) and not human and not (op.perm and studio.flow.rights().get(op.perm)):
+        if not op.human_only:
+            raise StudioError(f"{name} needs the permission '{op.perm}'. The person can allow it in the studio: AI flow → Agent access.", code="agent_not_allowed")
+        raise StudioError(f"{name} is a human decision (use the studio UI, or the CLI with --i-am-human). The person can hand it over under AI flow → Agent access",
                           code="human_only")
     args = coerce(op, raw)
     for p in op.params:
-        if p.human_only and args.get(p.name) and not human:
+        if p.human_only and args.get(p.name) and not human and not studio.flow.rights()["settings"]:
             raise StudioError(f"{name} --{p.name} is a human decision (studio UI, or the CLI with --i-am-human)",
                               code="human_only")
     return op.handler(studio, args)
 
 
 def describe(include_human: bool = True) -> list[dict]:
-    return [{"name": o.name, "cli": " ".join(o.cli), "summary": o.summary, "human_only": o.human_only, "mcp": o.mcp,
+    return [{"name": o.name, "cli": " ".join(o.cli), "summary": o.summary, "human_only": o.human_only, "mcp": o.mcp, "perm": o.perm,
              "params": [{"name": p.name, "type": p.type, "required": p.required, "help": p.help, "human_only": p.human_only,
                          **({"choices": list(p.choices)} if p.choices else {}),
                          **({"default": p.default} if p.default is not None else {})} for p in o.params]}
@@ -609,6 +695,8 @@ def add_cli(sub) -> None:
                                          "forge": "Pixel Forge: builders, preview, create, redo (versions), draw",
                                          "motion": "Motion Studio: reference -> action plan -> prompts -> sheets",
                                          "review": "review inbox: submit assets, wait for decisions",
+                                         "remix": "make new assets out of existing ones",
+                                         "skill": "combine basic skills into new ones", "picture": "pictures from words, pictures to 3D",
                                          "mcp": "MCP server for agents"}.get(g, g))
             groups[g] = gp.add_subparsers(dest="op_cmd", required=True)
         sp = groups[g].add_parser(cmd, help=op.summary, description=op.summary)
@@ -622,7 +710,7 @@ def add_cli(sub) -> None:
                 sp.add_argument(flag, nargs="*", **kw)
             else:
                 sp.add_argument(flag, required=p.required, choices=p.choices, **kw)
-        if op.human_only or any(p.human_only for p in op.params):
+        if op.human_only or op.perm or any(p.human_only for p in op.params):
             sp.add_argument("--i-am-human", action="store_true", dest="op_human",
                             help="confirm that a person made this decision (agents must not set this)")
 

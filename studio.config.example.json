@@ -28,5 +28,21 @@
     "blender_timeout_s": 3600,
     "tool_timeout_s": 1800,
     "comfy_timeout_s": 3600
-  }
+  },
+  "envs": {
+    "root": "",
+    "comfyui_dir": "",
+    "comfyui_vram": "auto",
+    "comfyui_args": "",
+    "comfyui_autostart": false,
+    "comfyui_stop_on_exit": true,
+    "triposr_dir": "",
+    "triposr_device": "auto",
+    "torch_backend": "auto",
+    "pip_index": "",
+    "hf_endpoint": "https://huggingface.co",
+    "github_proxy": ""
+  },
+  "connections": [],
+  "job_workers": 2
 }

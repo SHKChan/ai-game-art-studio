@@ -4,13 +4,15 @@ Read this first, then `SPECIFICATION.md` (authoritative requirements) and `DEVEL
 
 ## Project facts
 
-- **What it is:** local-first 2D game art studio with three tools (use these names everywhere; never "Engine A/B/C"):
+- **What it is:** local-first 2D game art studio with four tools (use these names everywhere; never "Engine A/B/C"):
   - **Pixel Forge** (像素工坊) — own pixel engine + builders + live editor. Code: `artstudio/engine`, `artstudio/procedural`.
   - **Motion Studio** (动作工作室) — character animation via Codex CLI or ComfyUI. Code: `actions.py`, `web/wizard.js`.
   - **Asset Import** (素材导入) — import/clean/align existing art. Code: `processing/`, `Studio.import_file`; installed
     third-party packs: `artstudio/packs/`, `Studio.import_pack`, `web/packs.js` (see docs/asset-packs.md).
+  - **Remix** (改造台) — new assets from existing ones: step chains, looks, AI redraw, 3D turnaround. Code: `remix.py`
+    (pure picture steps, one `OPS` table), `remix_service.py`, `prop3d.py`, `mesh3d.py`, `web/remix.js`.
   User-facing overview: `README.md` / `README.zh-CN.md`.
-- **Version:** `VERSION` (currently 0.9.0). History: `CHANGELOG.md`.
+- **Version:** `VERSION` (currently 0.11.0). History: `CHANGELOG.md`.
 - **Based on (MIT):** Atelier (marmikshah/atelier @ 8ac6adf) — call format re-implemented in `artstudio/engine`;
   Pixel Atelier (jinxingtaire/pixel-atelier @ 15d199f) — code moved into `artstudio/pipeline`, `prompts_zh_sheet.py`,
   `providers/codex_rpc.py`, `samples/knight`. Neither is a dependency any more; do not re-add them as checkouts.
@@ -33,6 +35,25 @@ Read this first, then `SPECIFICATION.md` (authoritative requirements) and `DEVEL
 6. **Generated assets stay out of the source tree** (workspace dir; `deliverables/` holds curated POC outputs only).
 7. **Paid / remote generation needs an explicit budget** for unattended batches (`budget=N`). Prefer reduced tests
    (one direction, one action) before batches.
+
+## Generators, connections, environments (v0.10, docs/workbench.md)
+
+- **Every generator call goes through `FlowControl.call`** (`artstudio/flow.py`): prompt rules, daily limits, trace, ledger. Never
+  call `prov.generate` for AI pictures elsewhere. Resolve generators with `Studio._generator(stage, …)` (`auto`, `profile:<id>`).
+- Branch on `prov.family == "comfyui"` / `prov.grid_reference`, never on the id: there can be several servers.
+- **Keys** live only in `artstudio/secrets.py` storage. Never log, return, trace or write them anywhere else; never send a stored
+  key to a changed host.
+- **Permissions:** installs, settings, limits, releasing held jobs, reviews and purging are ops with `perm=` (`flow.AGENT_RIGHTS`); off by
+  default, only the person switches them (`FlowControl.update` refuses `agent` from an agent). Keys, executables, folders and
+  download servers are never for agents. Decisions by an agent are stored with `by: agent`.
+- **Every changing UI route needs an op** (`ops_studio.py`) or a reason in `UI_ONLY`; `tests/test_easy.py` checks it.
+- Easy AI page: `easy.py` (setup, draw, keep, `explain`), `easy_words.py` (word list, prompts), `web/easy.js`, `web/view3d.js`. Texts there
+  use plain words; professional names only in "How was this made?". New failure → add a rule to `easy.RULES` with a fix.
+- Live view: providers write `ctx.live*` (never stored); `monitor.py` reads it; `web/live.js`.
+- Skill composer: `skill.py` (`META` where a builder aims, `RECIPES`, `render`), `web/skills.js`, docs/skills.md.
+- `artstudio/envs/`: fixed argument lists; steps must stay idempotent. A real install was tested on Linux (CPU) with ComfyUI 0.50;
+  the Windows branches (`taskkill`, `tasklist`, `Scripts/python.exe`) are **not yet run on Windows**.
+- New remix step: function + `OpDef` in `remix.py` (labels en + zh); UI, CLI and MCP pick it up. Grow the canvas instead of cutting.
 
 ## Using the studio as an agent (MCP)
 
@@ -95,8 +116,9 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
 ## UI structure
 
 - Shell (P4, `web/app.js`): left nav **Review** (start page = review inbox) · **Characters** (Board · Motion Studio ·
-  Character details · Animation editor) · **Pixel Forge** (Forge · Pixel documents) · **Asset manager** (Library · Asset
-  Import) · **Export**, bottom **Agent activity** and **System & settings** (Health & settings · Generation & workflows).
+  Character details · Animation editor) · **Pixel Forge** (Forge · Pixel documents) · **AI easel** (Draw · Picture to 3D · Live dashboard) · **Remix** (Remix · 3D turnaround) · **Asset manager**
+  (Library · Asset Import · Trash & disk space) · **AI flow** (Overview · Queue & runs · Profiles & rules · Agent access · Generation & workflows) ·
+  **Export**, bottom **Agent activity** and **System & settings** (Health & settings · Environments · Connections · Settings).
   `SECTIONS` maps sections to sub-menu tabs; every tab keeps its `<section id="tab-…">` and render function;
   `showTab(name, opts)` still works (`home` → `inbox`). Top bar: project, Ctrl+K palette (`web/palette.js`), three
   health dots (ComfyUI / Blender / Codex, `web/system.js`). The human only looks, judges and manages resources.
@@ -106,7 +128,8 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
   Decisions go through `/api/ops/char3d_review` / `asset_decide` (human). Board: `web/board.js` (`char3d_list`).
   Agent activity: `web/activity.js` (jobs carry `by` = human / agent / studio, set by `jobs.ACTOR`).
 - UI tests: `tests/ui_playwright.py` (whole flow, empty workspace) and `tests/ui_review_playwright.py` (self-contained:
-  seeds fixtures with `tests/seed_review_demo.py`, starts the studio in-process, screenshots dark/light × en/zh).
+  seeds fixtures with `tests/seed_review_demo.py`, starts the studio in-process, screenshots dark/light × en/zh) and
+  `tests/ui_easy_playwright.py` (AI easel, 3D view, live, skills, agents) and `tests/ui_workbench_playwright.py` (library, remix, connections, AI flow, settings, environments; every page at three widths).
 - Theme: System / Dark / Light (`#themeSelect`, localStorage `artstudio.theme`). Use CSS variables, never hard-coded
   colours, so both themes work; check new screens in both.
 - Pixel Forge editor: `web/forge.js` → `POST /api/forge/preview` (throw-away engine home, frames as data URLs) and
@@ -124,7 +147,7 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
   with a strong reason and update `requirements.txt` + `pyproject.toml`.
 - Type hints on public functions; validate inputs at boundaries (schemas, `StudioError` for user errors).
 - Paths from users/UI go through `util.safe_join`; IDs through `check_id`. Subprocesses: fixed argument lists, never
-  `shell=True`, never a UI-supplied executable.
+  `shell=True`. The only executables a person can set in the UI are those in `settings.py` (type `exe`: existing file, name checked).
 - JSON writes are atomic (`util.write_json`). Every user-visible edit to an asset snapshots a version.
 - Alignment rules (do not break): one scale per animation group; no per-frame bbox fitting or centring; keep
   intentional vertical motion (airborne frames); expand canvas instead of cropping weapons/effects.
@@ -136,7 +159,8 @@ source frames are preserved (`frames_src/`), processed frames (`frames/`) are re
 - **Encoding:** every file read/write and subprocess pipe states `encoding="utf-8"` (tests/test_encoding.py enforces it).
   Never rely on the locale (Windows GBK/cp936/cp1252).
 - **Bilingual (en / zh-CN):** UI strings are English literals; add the Chinese text to `artstudio/web/i18n.js` (exact-text
-  dictionary; dynamic strings via `ZH_PATTERNS`). Mark user data with `data-no-i18n`. Server/CLI errors: raise
+  dictionary; dynamic strings via `ZH_PATTERNS`). The v0.10 pages write both languages in place: `L('Save', '保存')`, server
+  records carry `label` / `label_zh` (`pick(x, 'label')`). Mark user data with `data-no-i18n`. Server/CLI errors: raise
   `StudioError(msg, code=...)` and add the code or an English-template regex + Chinese text to `artstudio/i18n.py`.
   Prompts: English default; Chinese variants in `artstudio/prompts.py` (`build_*_prompt(language=...)`).
   Agent-facing docs/skills stay English; user docs have `.zh-CN.md` versions.

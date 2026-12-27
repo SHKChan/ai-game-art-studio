@@ -217,7 +217,7 @@ def api_replace(s, h, m, q, body):
 
 @route("POST", r"/api/projects/(?P<pid>[a-z0-9_-]+)/assets/(?P<aid>[a-z0-9_-]+)/regenerate")
 def api_regenerate(s, h, m, q, body):
-    params = {"aid": m["aid"], "index": int(body["index"]), "provider_id": body["provider_id"],
+    params = {"aid": m["aid"], "index": int(body["index"]), "provider_id": body.get("provider_id") or "auto",
               "workflow_id": body.get("workflow_id"), "params": body.get("params", {}), "note": body.get("note", "")}
     return s.jobs.submit("regenerate_frame", params, project_id=m["pid"], label=f"regenerate frame {body['index']}",
                          max_attempts=int(body.get("max_attempts", 1)))
@@ -535,10 +535,10 @@ def api_char_from_desc(s, h, m, q, body):
 
 def _ref_job(s, pid, cid, body):
     n = max(1, min(8, int(body.get("count", 4))))
-    return s.jobs.submit("reference_candidates", {"character_id": cid, "provider_id": body["provider_id"], "count": n,
+    return s.jobs.submit("reference_candidates", {"character_id": cid, "provider_id": body.get("provider_id") or "auto", "count": n,
                                                   "note": body.get("note", ""), "workflow_id": body.get("workflow_id") or None,
                                                   "params": body.get("params", {})},
-                         project_id=pid, budget=n, label=f"{n} reference candidates via {body['provider_id']}")
+                         project_id=pid, budget=n, label=f"{n} reference candidates via {body.get('provider_id') or 'auto'}")
 
 
 @route("POST", r"/api/projects/(?P<pid>[a-z0-9_-]+)/characters/(?P<cid>[a-z0-9_-]+)/reference-candidates")
@@ -580,7 +580,7 @@ def api_plan_prompts(s, h, m, q, body):
     p = {"character_id": m["cid"], "method": method, "action_ids": body.get("action_ids"), "language": body.get("language")}
     if method == "template":  # instant: no job needed
         return {"plan": s.write_action_prompts(m["pid"], m["cid"], "template", body.get("action_ids"), body.get("language"))}
-    return s.jobs.submit("action_prompts", p, project_id=m["pid"], label="write prompts with Codex")
+    return s.jobs.submit("action_prompts", p, project_id=m["pid"], label="write prompts with Codex" if method == "codex" else "write prompts")
 
 
 @route("POST", r"/api/projects/(?P<pid>[a-z0-9_-]+)/characters/(?P<cid>[a-z0-9_-]+)/plan/generate")
@@ -590,9 +590,10 @@ def api_plan_generate(s, h, m, q, body):
     ids = body.get("action_ids") or [a["id"] for a in plan["actions"]]
     if not ids:
         raise StudioError("No actions in the plan; add at least one action first")
-    p = {"character_id": m["cid"], "action_ids": ids, "provider_id": body["provider_id"],
+    prov = body.get("provider_id") or "auto"
+    p = {"character_id": m["cid"], "action_ids": ids, "provider_id": prov,
          "workflow_id": body.get("workflow_id") or None, "params": body.get("params", {})}
-    label = f"generate {', '.join(ids)} via {body['provider_id']}" if len(ids) <= 3 else f"generate {len(ids)} actions via {body['provider_id']}"
+    label = f"generate {', '.join(ids)} via {prov}" if len(ids) <= 3 else f"generate {len(ids)} actions via {prov}"
     return s.jobs.submit("batch_actions", p, project_id=m["pid"], budget=int(body.get("budget", len(ids))), label=label)
 
 
@@ -609,7 +610,9 @@ def api_prompt_preview(s, h, m, q, body):
 # jobs
 @route("GET", r"/api/jobs")
 def api_jobs(s, h, m, q, body):
-    return s.jobs.list(int(q.get("limit", ["50"])[0]), q.get("project", [None])[0])
+    # polled every second or two: the prompts and parameters sent (trace) come with the single job only
+    return [{**{k: v for k, v in j.items() if k not in ("trace", "state")}, "calls": len(j.get("trace") or [])}
+            for j in s.jobs.list(int(q.get("limit", ["50"])[0]), q.get("project", [None])[0])]
 
 
 @route("GET", r"/api/jobs/(?P<jid>[a-z0-9_-]+)")
@@ -871,3 +874,6 @@ def publish_server_info(studio, srv) -> dict:
             pass
     atexit.register(_gone)
     return info
+
+
+from . import studio_api  # noqa: E402,F401 - registers the routes of settings, connections, environments, flow, remix, library

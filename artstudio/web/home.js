@@ -1,17 +1,20 @@
 // Building blocks for the start page (the review inbox): quick-start entries, characters to continue, recent assets.
-import { S, api, el, emit, fileUrl, charUrl, badge } from './core.js';
+import { S, L, api, el, fileUrl, charUrl, badge, liveThumb } from './core.js';
 
 function master(c) { const m = c?.masters || {}; return m.right || m.east || m.south || m.primary || Object.values(m)[0]; }
 
 export function quickStart(show) {
   const entry = (title, text, tab, cta) => el('div', { class: 'entry', onclick: () => show(tab) },
     el('h3', {}, title), el('p', { class: 'muted small' }, text), el('button', {}, cta));
-  const prov = (id) => S.providers.find(p => p.id === id);
-  const gen = el('div', { class: 'row small' }, el('span', { class: 'muted' }, 'AI generators:'),
-    ...['codex', 'comfyui'].map(id => { const p = prov(id); const ok = !!p?.status.available;
-      return el('span', { class: 'pill ' + (ok ? 'on' : 'off'), title: ok ? '' : (p?.status.reason || '') }, (ok ? '● ' : '○ ') + (id === 'codex' ? 'Codex CLI' : 'ComfyUI') + (p?.status.details?.is_mock ? ' (MOCK)' : '')); }));
+  const gens = S.providers.filter(p => p.kind === 'image_generation');
+  const gen = el('div', { class: 'row small' }, el('span', { class: 'muted' }, 'AI generators:'), ...gens.map(p => el('span', { class: 'pill ' + (p.status.available ? 'on' : 'off'), title: p.status.available ? '' : (p.status.reason || ''), 'data-no-i18n': '' },
+    (p.status.available ? '● ' : '○ ') + p.name.replace(' (image generation)', '') + (p.status.details?.is_mock ? ' (MOCK)' : ''))),
+    gens.some(p => p.status.available) ? null : el('button', { class: 'small', onclick: (e) => { e.stopPropagation(); show('envs'); } }, L('Set one up', '去配置')));
   return el('div', {}, el('div', { class: 'entries' },
     entry('Motion Studio', 'Animate a character: upload one image, list the actions you need, and let Codex or your local ComfyUI draw every frame.', 'wizard', 'Start'),
+    entry(L('AI easel', 'AI 画室'), L('New to AI? Describe what you want in one sentence. The studio sets up ComfyUI and TripoSR for you.', '第一次用 AI？一句话说出想要的就行，ComfyUI 和 TripoSR 由工作室帮你装好。'), 'easy', L('Start', '开始')),
+    entry(L('Skill composer', '技能合成'), L('Lightning strikes and turns into lava: combine basic skills into new ones.', '闪电劈下变成岩浆：把基础技能组合成新技能。'), 'skills', L('Open', '打开')),
+    entry(L('Remix', '改造台'), L('Recolour, outline, animate or combine what you already have, or describe a change and let AI redraw it.', '给已有素材换色、描边、加动态、互相组合，或用一句话让 AI 重绘。'), 'remix', L('Open', '打开')),
     entry('Pixel Forge', 'Skill effects, items, icons and scenery from the built-in pixel engine — tweak speed, colours, outline and glow live. Works offline.', 'forge', 'Open'),
     entry('Asset Import', 'Bring in sprite sheets, GIFs, videos or PNG frames: remove the background, slice and align them.', 'import', 'Open')), gen);
 }
@@ -43,9 +46,7 @@ export function recentAssets(limit = 8) {
   const recent = [...S.data.assets].sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0)).slice(0, limit);
   if (!recent.length) return null;
   return el('div', { class: 'assets' }, ...recent.map(a => {
-    const f = a.animation?.frames?.find(x => x.status !== 'rejected');
-    return el('div', { class: 'asset', onclick: () => emit('open-asset', a.id) },
-      el('div', { class: 'thumb checker' }, f ? el('img', { src: fileUrl(a, f.file), alt: a.name, loading: 'lazy' }) : '—'),
+    return el('div', { class: 'asset', onclick: () => window.studioShowTab('library', { select: a.id }) }, liveThumb(a),
       el('div', { class: 'name', title: a.name, 'data-no-i18n': '' }, a.name), el('div', { class: 'row small' }, badge(a.type, ''), badge(a.status)));
   }));
 }

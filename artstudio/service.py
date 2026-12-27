@@ -12,15 +12,19 @@ from . import actions as action_plans
 from . import adapters
 from .animation import TEMPLATES, add_layer, create_animation_asset, edit_frames, frame_path, reprocess, replace_frame
 from .config import Config, config_file_path, default_assets_local, find_ffmpeg, load_config, pick_directory, save_config_fields, using_config
+from .easy import EasyMixin
 from .export import contact_sheet, export_assets
 from .jobs import JobQueue
 from .processing import importers
 from .processing.frames import (depixelate, estimate_pixel_scale, remove_background, slice_auto, slice_grid)
 from .processing.sheet import SheetRejected, process_sheet, reference_palette
+from .prop3d import Prop3DMixin
 from .prompts import build_keyframe_prompt, build_master_prompt
 from .providers import Registry
 from .providers.base import GenerationError, GenerationRequest
 from .qa import check_asset, check_animation_set, check_character_directions
+from .remix_service import RemixMixin
+from .skill import SkillMixin
 from .tagging import builder_tags
 from .util import StudioError, new_id, now, read_json, write_json
 from .workspace import Workspace
@@ -34,7 +38,7 @@ def _builder_loop(b, params) -> bool:
     v = getattr(b, "LOOP", False)
     return bool(v(**(params or {})) if callable(v) else v)
 
-class Studio:
+class Studio(RemixMixin, Prop3DMixin, SkillMixin, EasyMixin):
     def __init__(self, cfg: Config | None = None, workers: int = 2, enable_mock: bool = True,
                  config_path: str | os.PathLike | None = None):
         self.config_path = Path(config_path) if config_path else None
@@ -42,6 +46,14 @@ class Studio:
         self.ws = Workspace(self.cfg.workspace_path)
         self.registry = Registry(self.cfg, self.ws.root, enable_mock=enable_mock)
         self.ffmpeg = find_ffmpeg(self.cfg)
+        from .envs import EnvService
+        from .flow import FlowControl
+        self.flow = FlowControl(self)
+        self.envs = EnvService(self)
+        from .library import Library
+        from .monitor import Monitor
+        self.monitor = Monitor(self)
+        self.library = Library(self)
         self.jobs = JobQueue(self.ws, {
             "procedural": self._job_procedural,
             "import": self._job_import,
@@ -56,13 +68,35 @@ class Studio:
             "import_pack": self._job_import_pack,
             "char3d_run": self._job_char3d_run,
             "materialize_links": self._job_materialize_links,
-        }, workers=workers)
+            "remix": self._job_remix,
+            "remix_ai": self._job_remix_ai,
+            "prop3d": self._job_prop3d,
+            "easy_draw": self._job_easy_draw,
+            "env_easy_setup": self._job_easy_setup,
+            "env_install": lambda p, ctx, budget, job: self.envs.job_install(p, ctx),
+            "env_model": lambda p, ctx, budget, job: self.envs.job_model(p, ctx),
+        }, workers=workers, hold=self.flow.should_hold,
+            on_delete=lambda jid: shutil.rmtree(self.flow.trace_dir(jid), ignore_errors=True))
         self._char3d = None
         self.server_info = None   # set by the web server (url, port, pid) for studio_open_ui
         self.ws.link_mounted = self._link_mounted
         self.ws.link_materialize = self._materialize_link
         self.ws.link_materialize_async = self._materialize_links_async
         self.ws.source_mounted = self._source_mounted
+
+    def reload_providers(self) -> None:
+        """Apply changed settings / connections to the running studio."""
+        self.registry.reload()
+        self.ffmpeg = find_ffmpeg(self.cfg)
+
+    def _generator(self, stage: str, provider_id: str | None, workflow_id: str | None, params: dict | None):
+        """Resolve "auto" / profile ids and check availability → (provider, provider id, workflow id, params)."""
+        pid_, wf, params = self.flow.resolve(stage, provider_id, workflow_id, params)
+        prov = self.registry.get(pid_)
+        st = prov.status()
+        if not st.available:
+            raise GenerationError(f"Provider '{pid_}' unavailable: {st.reason}", "provider_unavailable")
+        return prov, pid_, wf, params
 
     @property
     def char3d(self):
@@ -755,10 +789,7 @@ class Studio:
         """Reference-driven generation. kind: master_candidate | keyframes (sheet -> animation)."""
         from .providers.base import JobContext
         ctx = ctx or JobContext()
-        prov = self.registry.get(provider_id)
-        st = prov.status()
-        if not st.available:
-            raise GenerationError(f"Provider '{provider_id}' unavailable: {st.reason}", "provider_unavailable")
+        prov, provider_id, workflow_id, params = self._generator("reference" if kind == "master_candidate" else "actions", provider_id, workflow_id, params)
         c = self.ws.get_character(pid, character_id) if character_id else None
         mode = mode or (c["art_style"] if c else "pixel")
         refs = []
@@ -778,7 +809,7 @@ class Studio:
         out = self.ws.root / "tmp" / new_id("gen")
         req = GenerationRequest(kind, dict(params or {}), pr["positive"], pr.get("negative", ""), refs,
                                 (params or {}).get("seed"), workflow_id, out)
-        res = prov.generate(req, ctx)
+        res = self.flow.call(prov, req, ctx, pid, "reference" if kind == "master_candidate" else "actions")
         fixture = res.is_test_fixture or bool(res.metadata.get("is_test_fixture"))
         pmeta = {"id": provider_id, "kind": prov.kind, "is_test_fixture": fixture, "details": res.metadata}
         if kind == "master_candidate":
@@ -859,14 +890,11 @@ class Studio:
         ctx = ctx or JobContext()
         c = self.ws.get_character(pid, cid)
         count = max(1, min(8, int(count)))
-        prov = self.registry.get(provider_id)
-        st = prov.status()
-        if not st.available:
-            raise GenerationError(f"Provider '{provider_id}' unavailable: {st.reason}", "provider_unavailable")
+        prov, provider_id, workflow_id, params = self._generator("reference", provider_id, workflow_id, params)
         pr = self.reference_prompt(c, self.prompt_language(pid), note)
         direction = "right" if c["direction_mode"] == "side2" else "south"
         params = dict(params or {})
-        if provider_id == "comfyui":
+        if prov.family == "comfyui":
             workflow_id = workflow_id or "sd-text-to-image"
         made, failed = [], []
         for i in range(count):
@@ -876,13 +904,13 @@ class Studio:
             ctx.progress(i / count, f"reference candidate {i + 1}/{count} via {provider_id}")
             out = self.ws.root / "tmp" / new_id("ref")
             p = dict(params)
-            if provider_id == "comfyui":
+            if prov.grid_reference:
                 p["seed"] = int(p.get("seed", 1000)) + i * 7919
             if provider_id == "mock":
                 p.setdefault("fixture", "knight_poster")
             try:
-                res = prov.generate(GenerationRequest("master_candidate", p, pr["positive"], pr["negative"], [], p.get("seed"),
-                                                      workflow_id, out), ctx)
+                res = self.flow.call(prov, GenerationRequest("master_candidate", p, pr["positive"], pr["negative"], [], p.get("seed"),
+                                                             workflow_id, out), ctx, pid, "reference")
                 fixture = res.is_test_fixture or bool(res.metadata.get("is_test_fixture"))
                 for img in res.images[:1]:
                     c = self.ws.add_character_image(pid, cid, img, "candidate", direction,
@@ -922,7 +950,20 @@ class Studio:
                              language: str | None = None, ctx=None) -> dict:
         c = self.ws.get_character(pid, cid)
         ref = self.reference_for(pid, c)
-        return action_plans.write_prompts(self.ws, pid, cid, method, action_ids=action_ids, reference=ref, mode=c["art_style"],
+        if method == "auto":
+            method = self.flow.load()["routes"]["prompts"] or "template"
+        writer = None
+        if method not in ("template", "codex"):
+            from . import connections
+            conn = next((x for x in connections.load(self.cfg) if x["id"] == method and x["type"] == "openai_chat"), None)
+            if not conn:
+                raise StudioError("method must be template, codex or a text connection", code="bad_request")
+            from .providers.base import JobContext
+            from .providers.custom import cancellable, chat_text
+            key = connections.key_for(conn)
+            writer = lambda text, images: cancellable(  # noqa: E731
+                lambda: chat_text(conn, key, text, images), ctx or JobContext(), conn["name"])
+        return action_plans.write_prompts(self.ws, pid, cid, method, writer=writer, action_ids=action_ids, reference=ref, mode=c["art_style"],
                                           lang=self.prompt_language(pid, language), codex_bin=self.cfg.codex_bin,
                                           timeout=self.cfg.codex_timeout, cancel_check=ctx.check_cancel if ctx else None)
 
@@ -992,10 +1033,7 @@ class Studio:
         plan = action_plans.load_plan(self.ws, pid, cid)
         settings = action_plans.plan_settings(plan)
         a = action_plans.get_action(plan, action_id)
-        prov = self.registry.get(provider_id)
-        st = prov.status()
-        if not st.available:
-            raise GenerationError(f"Provider '{provider_id}' unavailable: {st.reason}", "provider_unavailable")
+        prov, provider_id, workflow_id, params = self._generator("actions", provider_id, workflow_id, params)
         mode = c["art_style"]
         lang = plan.get("language") or self.prompt_language(pid)
         if not a["prompt"]:
@@ -1012,11 +1050,13 @@ class Studio:
         out = self.ws.root / "tmp" / new_id("act")
         params = dict(params or {})
         refs = [ref] if ref else []
-        if provider_id == "comfyui":
-            workflow_id = workflow_id or self.default_strip_workflow()
-            params["reference_image"] = str(self.strip_reference(ref, n, out, mode, params.pop("cell", None), cols, rows))
+        if prov.grid_reference and ref:
+            strip = self.strip_reference(ref, n, out, mode, params.pop("cell", None), cols, rows)
             params.setdefault("denoise", 0.62)
-            refs = []
+            refs = [strip]
+            if prov.family == "comfyui":
+                workflow_id = workflow_id or self.default_strip_workflow()
+                params["reference_image"], refs = str(strip), []
         if provider_id == "mock":
             params.setdefault("sheet_layout", {"cols": cols, "rows": rows, "frames": n, "preset": a.get("preset") or a["id"]})
         attempts, frames, rec, res, sheet_path = [], None, None, None, None
@@ -1035,8 +1075,8 @@ class Studio:
                             f"{cols} x {rows} grid, one complete character per cell, all the same size.")
                 ctx.progress(0.02 + 0.9 * attempt / max_attempts,
                              f"{a['name']}: {n}-frame sheet ({cols}x{rows}) via {provider_id}" + (f" — retry {attempt}" if attempt else ""))
-                res = prov.generate(GenerationRequest("action_strip", params, a["prompt"] + note, a["negative"], refs, params.get("seed"),
-                                                      workflow_id, out / f"try{attempt}"), ctx)
+                res = self.flow.call(prov, GenerationRequest("action_strip", params, a["prompt"] + note, a["negative"], refs, params.get("seed"),
+                                                             workflow_id, out / f"try{attempt}"), ctx, pid, "actions")
                 fixture = res.is_test_fixture or bool(res.metadata.get("is_test_fixture"))
                 sheet_path = res.images[0]
                 with Image.open(sheet_path) as im:
@@ -1134,10 +1174,7 @@ class Studio:
         from .providers.base import JobContext
         a = self.ws.get_asset(pid, aid)
         anim = a["animation"]
-        prov = self.registry.get(provider_id)
-        st = prov.status()
-        if not st.available:
-            raise GenerationError(f"Provider '{provider_id}' unavailable: {st.reason}", "provider_unavailable")
+        prov, provider_id, workflow_id, params = self._generator("frames", provider_id, workflow_id, params)
         if budget is not None and prov.counts_toward_budget:
             budget.spend(1)
         c = self.ws.get_character(pid, a["character_id"]) if a.get("character_id") else None
@@ -1160,7 +1197,10 @@ class Studio:
         else:
             pr = {"positive": note, "negative": ""}
         out = self.ws.root / "tmp" / new_id("regen")
-        res = prov.generate(GenerationRequest("pose_keyframe", dict(params or {}), pr["positive"], pr["negative"], refs, None, workflow_id, out), ctx or JobContext())
+        if prov.family == "comfyui" and not workflow_id:
+            workflow_id = "sd-image-to-image"
+        res = self.flow.call(prov, GenerationRequest("pose_keyframe", dict(params or {}), pr["positive"], pr["negative"], refs, None, workflow_id, out),
+                             ctx or JobContext(), pid, "frames")
         with Image.open(res.images[0]) as im:
             img = im.convert("RGBA")
         bg = remove_background(img, mode=a["art_style"])[0] if img.getchannel("A").getextrema()[0] == 255 else img
@@ -1276,7 +1316,8 @@ class Studio:
         return {"export_id": m["export_id"], "path": m["path"], "qa": m["qa"]["status"]}
 
     def _job_action_prompts(self, p, ctx, budget, job):
-        ctx.progress(0.05, "writing prompts with Codex" if p.get("method") == "codex" else "building prompts")
+        ctx.progress(0.05, "building prompts" if p.get("method") == "template" else
+                     "writing prompts with Codex" if p.get("method") == "codex" else "writing prompts")
         plan = self.write_action_prompts(job["project_id"], p["character_id"], p.get("method", "template"), p.get("action_ids"),
                                          p.get("language"), ctx=ctx)
         return {"character_id": p["character_id"], "actions": [a["id"] for a in plan["actions"]]}

@@ -2,11 +2,12 @@
 // 1 Character (reference image) → 2 Actions → 3 Prompts (Codex or template, editable) → 4 Generate (Codex / ComfyUI) → 5 Review & export.
 import { t, getLang } from './i18n.js';
 const getZh = () => getLang().startsWith('zh');
-import { S, api, el, toast, guard, emit, fileUrl, charUrl, exportUrl, badge, fixtureBadge, readFile, select, field, waitJob, refreshProject } from './core.js';
+import { S, fill, L, api, el, toast, guard, emit, fileUrl, charUrl, exportUrl, badge, fixtureBadge, readFile, select, field, waitJob, refreshProject, generatorSelect, generators, loadProfiles, ask } from './core.js';
+import { paramForm } from './flow.js';
 import { openSpriteEditor } from './sprite.js';
 
 const STEPS = ['Character', 'Actions', 'Prompts', 'Generate', 'Review & export'];
-export const W = { step: 0, cid: null, char: null, plan: null, provider: null, workflow: '', checkpoint: '', denoise: 0.62, presets: null, start: 'upload', refProvider: null };
+export const W = { step: 0, cid: null, char: null, plan: null, provider: null, workflow: '', checkpoint: '', denoise: 0.62, presets: null, start: 'upload', refProvider: null, refWorkflow: '', refP: {}, genP: { denoise: 0.62 } };
 
 const proj = () => `/api/projects/${S.project}`;
 const provider = (id) => S.providers.find(p => p.id === id);
@@ -24,6 +25,7 @@ export async function renderWizard(root, opts = {}) {
   if (!S.project) { root.innerHTML = ''; root.append(el('div', { class: 'card' }, el('p', {}, 'Create or select a project first.'))); return; }
   if (opts.cid !== undefined) { W.cid = opts.cid; W.char = null; W.step = opts.step ?? (opts.cid ? 1 : 0); }
   if (!W.presets) W.presets = await api('/api/action-presets');
+  if (S.profiles) loadProfiles(); else await loadProfiles();   // never re-render late over what is being typed
   if (W.cid && !S.data.characters.some(c => c.id === W.cid)) { W.cid = null; W.char = null; W.step = 0; }
   if (W.cid && (!W.char || W.char.id !== W.cid)) await loadChar();
   if (!W.cid) W.step = 0;
@@ -89,7 +91,7 @@ async function stepCharacter(body, go, root) {
           if (!desc.value.trim()) throw new Error('Describe the character first');
           if (!provs.value()) throw new Error('Choose a generator');
           const r = await api(`${proj()}/characters/from-description`, { body: { name: name.value.trim(), description: desc.value.trim(), visual_style: vstyle.value,
-            art_style: style.value, view: view.value, provider_id: provs.value(), count: 4, params: refParams(provs.value()) } });
+            art_style: style.value, view: view.value, provider_id: provs.value(), count: 4, workflow_id: provider(provs.value())?.family === 'comfyui' ? W.refWorkflow || null : null, params: refParams(provs.value()) } });
           W.cid = r.character.id; await refreshProject(); await loadChar(); renderWizard(root);
           await waitJob(r.job, async () => { toast('Candidates ready — pick one'); });
           await loadChar(); renderWizard(root);
@@ -125,19 +127,23 @@ async function stepCharacter(body, go, root) {
     nav(go, null, 1, 'Next →', !m));
 }
 
+// Generators for a stage: built-in, connections and saved profiles; starts with the route set in AI flow.
+const known = (v) => v && (v.startsWith('profile:') ? (S.profiles || []).some(p => 'profile:' + p.id === v) : avail(v));
+const routed = (stage) => { const r = S.flow?.routes?.[stage]; return known(r) ? r : generators(false).find(p => p.status.available)?.id || null; };
+const TITLE = { codex: 'Codex CLI', comfyui: 'Local ComfyUI (text-to-image workflow)', mock: 'Test fixtures (no AI)' };
 function refProviders() {
-  if (!W.refProvider || !avail(W.refProvider)) W.refProvider = ['codex', 'comfyui', 'mock'].find(avail) || null;
-  const box = el('div', {});
-  for (const [id, title] of [['codex', 'Codex CLI'], ['comfyui', 'Local ComfyUI (text-to-image workflow)'], ['mock', 'Test fixtures (no AI)']]) {
-    const p = provider(id); if (!p) continue;
-    const ok = !!p.status.available;
-    const r = el('input', { type: 'radio', name: 'refprov', value: id, checked: W.refProvider === id, disabled: !ok });
-    r.onchange = () => (W.refProvider = id);
-    box.append(el('label', { class: 'row' + (ok ? '' : ' muted') }, r, el('span', {}, title), ok ? null : el('span', { class: 'small errtext' }, p.status.reason || '')));
-  }
+  if (!known(W.refProvider)) W.refProvider = routed('reference') || (avail('mock') ? 'mock' : null);
+  const box = el('div', {}), form = el('div', {});
+  const drawForm = () => guard(async () => { fill(form, provider(W.refProvider)?.family === 'comfyui' ? await paramForm(W.refProvider, W.refWorkflow || 'sd-text-to-image', W.refP, (w) => { W.refWorkflow = w; drawForm(); }, ['text_to_image']) : ''); });
+  const add = (id, title, ok, why) => { const r = el('input', { type: 'radio', name: 'refprov', value: id, checked: W.refProvider === id, disabled: !ok });
+    r.onchange = () => { W.refProvider = id; drawForm(); };
+    box.append(el('label', { class: 'row' + (ok ? '' : ' muted') }, r, el('span', {}, title), ok ? null : el('span', { class: 'small errtext' }, why || ''))); };
+  for (const p of generators()) add(p.id, TITLE[p.id] || p.name, !!p.status.available, p.status.reason);
+  for (const p of S.profiles || []) add('profile:' + p.id, L('Profile: ', '方案：') + p.name, avail(p.provider_id), '');
+  box.append(form); drawForm();
   return { box, value: () => W.refProvider };
 }
-function refParams(id) { return id === 'comfyui' && W.checkpoint ? { checkpoint: W.checkpoint } : {}; }
+function refParams(id) { return provider(id)?.family === 'comfyui' ? { ...W.refP } : {}; }
 
 function candidatesCard(root) {
   const c = W.char;
@@ -149,7 +155,7 @@ function candidatesCard(root) {
   const desc = el('textarea', { rows: 3, 'data-no-i18n': '' }, c.description || '');
   const regen = () => guard(async () => {
     if (!provs.value()) throw new Error('Choose a generator');
-    const job = await api(`${proj()}/characters/${W.cid}/reference-candidates`, { body: { provider_id: provs.value(), count: 4, note: note.value, description: desc.value, params: refParams(provs.value()) } });
+    const job = await api(`${proj()}/characters/${W.cid}/reference-candidates`, { body: { provider_id: provs.value(), count: 4, workflow_id: provider(provs.value())?.family === 'comfyui' ? W.refWorkflow || null : null, note: note.value, description: desc.value, params: refParams(provs.value()) } });
     await waitJob(job, async () => toast('Candidates ready — pick one'));
     await loadChar(); renderWizard(root);
   });
@@ -229,7 +235,7 @@ async function stepPrompts(body, go, root) {
       const r = await api(`${proj()}/characters/${W.cid}/plan/prompts`, { body: { method } });
       W.plan = r.plan; toast('Prompts written'); renderWizard(root); return;
     }
-    status.textContent = 'Codex is looking at the reference image and writing prompts… (usually under a minute)';
+    status.textContent = method === 'codex' ? 'Codex is looking at the reference image and writing prompts… (usually under a minute)' : L('Writing prompts…', '正在编写提示词…');
     const job = await api(`${proj()}/characters/${W.cid}/plan/prompts`, { body: { method } });
     await waitJob(job, async () => { await loadChar(); toast('Prompts written'); renderWizard(root); });
     status.textContent = '';
@@ -242,13 +248,14 @@ async function stepPrompts(body, go, root) {
     poses.onchange = () => guard(async () => { a.poses = poses.value.split('\n').map(x => x.trim()).filter(Boolean); if (a.poses.length !== a.frames) toast(`Poses: ${a.poses.length}, frames: ${a.frames}`, true); await savePlan(); });
     prompt.onchange = () => guard(async () => { a.prompt = prompt.value; a.prompt_source = 'manual'; await savePlan(); });
     return el('div', { class: 'card' }, el('div', { class: 'row' }, el('b', { 'data-no-i18n': '' }, a.name), el('span', { class: 'muted small' }, `${a.frames} frames`), a.cols ? badge(`${a.cols}×${a.rows}`, '') : null,
-      a.loop ? badge('Loop', '') : null, a.prompt_source ? badge(a.prompt_source, a.prompt_source === 'codex' ? 'ok' : '') : badge('no prompt', 'warn')),
+      a.loop ? badge('Loop', '') : null, a.prompt_source ? badge(a.prompt_source, ['codex', 'ai'].includes(a.prompt_source) ? 'ok' : '') : badge('no prompt', 'warn')),
       el('div', { class: 'small muted', 'data-no-i18n': '' }, a.description),
       el('div', { class: 'grid pgrid' }, el('div', {}, el('h4', {}, 'Frame poses (one per line)'), poses), el('div', {}, el('h4', {}, 'Prompt'), prompt)));
   });
   body.append(el('div', { class: 'card' }, el('h3', {}, 'Write the prompts'),
       el('div', { class: 'row' },
         el('button', { class: 'primary', disabled: !codexOk, title: codexOk ? '' : (provider('codex')?.status.reason || 'codex CLI not found'), onclick: () => write('codex') }, '✨ Write with Codex (reads the reference image)'),
+        ...(S.flow?.writers || []).filter(w => !['codex', 'template'].includes(w.id)).map(w => el('button', { disabled: !w.available, class: S.flow.routes.prompts === w.id ? 'primary' : '', onclick: () => write(w.id) }, L('✨ Write with ', '✨ 用它来写：') + w.name)),
         el('button', { onclick: () => write('template') }, 'Use built-in template'), status),
       el('p', { class: 'small muted' }, codexOk ? 'Codex describes the character from the image and writes frame-by-frame poses for each action. Everything stays editable.'
         : 'Codex CLI not found — install it and run codex login to let it write prompts from the image. The built-in template works offline.'),
@@ -262,27 +269,25 @@ async function stepPrompts(body, go, root) {
 }
 
 // ------------------------------------------------------------------ 4 generate
-function providerCard(id, title, desc, extra) {
+function providerCard(id, title, desc, extra, ok = null, why = '') {
   const p = provider(id);
-  const ok = !!p?.status.available;
+  ok ??= !!p?.status.available;
   const radio = el('input', { type: 'radio', name: 'prov', value: id, checked: W.provider === id, disabled: !ok });
-  radio.onchange = () => { W.provider = id; document.querySelectorAll('.prov').forEach(x => x.classList.toggle('sel', x.dataset.id === id)); };
-  return el('label', { class: 'prov' + (W.provider === id ? ' sel' : '') + (ok ? '' : ' off'), 'data-id': id },
+  radio.onchange = () => { W.provider = id; W.workflow = ''; document.querySelectorAll('.prov').forEach(x => { x.classList.toggle('sel', x.dataset.id === id); if (x._draw) x._draw(); }); };
+  const slot = extra ? el('div', { class: 'provx', onclick: (e) => e.preventDefault() }) : null;
+  const c = el('label', { class: 'prov' + (W.provider === id ? ' sel' : '') + (ok ? '' : ' off'), 'data-id': id },
     el('div', { class: 'row' }, radio, el('b', {}, title), badge(ok ? 'available' : 'unavailable', ok ? 'ok' : 'err'), p?.status.details?.is_mock ? badge('MOCK', 'fixture') : null),
-    el('div', { class: 'small muted' }, desc), ok ? null : el('div', { class: 'small errtext' }, p?.status.reason || ''), extra || null);
+    el('div', { class: 'small muted' }, desc), ok ? null : el('div', { class: 'small errtext' }, why || p?.status.reason || ''), slot);
+  if (slot) { c._draw = () => guard(async () => fill(slot, W.provider === id ? await extra(() => c._draw()) : '')); c._draw(); }
+  return c;
 }
 
-function genParams() { return W.provider === 'comfyui' ? { ...(W.checkpoint ? { checkpoint: W.checkpoint } : {}), denoise: W.denoise } : {}; }
+function genParams() { return provider(W.provider)?.family === 'comfyui' || provider(W.provider)?.capabilities?.custom ? { ...W.genP } : {}; }
 
 async function stepGenerate(body, go, root) {
-  if (!W.provider || !avail(W.provider)) W.provider = ['codex', 'comfyui'].find(avail) || null;
+  if (!known(W.provider)) W.provider = routed('actions');
   S.workflows = await api('/api/workflows');
-  const wfs = S.workflows.filter(w => ['character_reference', 'image_to_image'].includes(w.category));
-  const wf = select([['', 'default (character reference img2img)'], ...wfs.map(w => [w.id, `${w.name} (${w.verification})`])], W.workflow);
-  const ckpt = el('input', { value: W.checkpoint, placeholder: 'checkpoint file, e.g. sdxl_base.safetensors' });
-  const den = el('input', { type: 'number', step: 0.05, min: 0.2, max: 1, value: W.denoise });
-  wf.onchange = () => (W.workflow = wf.value); ckpt.onchange = () => (W.checkpoint = ckpt.value); den.onchange = () => (W.denoise = +den.value);
-  const comfyExtra = el('div', { class: 'form small' }, ...field('Workflow', wf), ...field('Checkpoint', ckpt), ...field('Denoise', den));
+  const form = (id) => (redraw) => paramForm(id, W.workflow, W.genP, (w) => { W.workflow = w || ''; redraw(); }, ['character_reference', 'image_to_image']);
   const checks = {};
   const rows = W.plan.actions.map(a => { checks[a.id] = el('input', { type: 'checkbox', checked: !a.asset_id || a.status === 'failed' });
     return el('label', { class: 'row' }, checks[a.id], el('span', { 'data-no-i18n': '' }, a.name), el('span', { class: 'muted small' }, `${a.frames} frames`), badge(a.status)); });
@@ -306,7 +311,7 @@ async function stepGenerate(body, go, root) {
     if (!W.provider) throw new Error('Choose a generator');
     await saveSettings();
     const budget = ids.length * (1 + (+(W.plan.settings?.max_retries ?? 2)));
-    const job = await api(`${proj()}/characters/${W.cid}/plan/generate`, { body: { provider_id: W.provider, workflow_id: W.workflow || null, params: genParams(), action_ids: ids, budget } });
+    const job = await api(`${proj()}/characters/${W.cid}/plan/generate`, { body: { provider_id: W.provider, workflow_id: provider(W.provider)?.family === 'comfyui' ? W.workflow || null : null, params: genParams(), action_ids: ids, budget } });
     prog.innerHTML = '';
     const bar = el('i', { style: 'width:2%' }), msg = el('div', { class: 'small muted', 'data-no-i18n': '' }, 'queued');
     prog.append(el('div', { class: 'bar big' }, bar), msg);
@@ -319,9 +324,12 @@ async function stepGenerate(body, go, root) {
   });
   body.append(el('div', { class: 'grid cols2' },
     el('div', { class: 'card' }, el('h3', {}, 'Generator'),
+      ...(S.profiles || []).map(p => providerCard('profile:' + p.id, L('Profile: ', '方案：') + p.name, [provider(p.provider_id)?.name || p.provider_id, p.workflow_id, p.note].filter(Boolean).join(' · '), null, avail(p.provider_id), provider(p.provider_id)?.status.reason)),
       providerCard('codex', 'Codex CLI', 'Uses your logged-in Codex account. Best at keeping the character identical across the strip.'),
-      providerCard('comfyui', 'Local ComfyUI', 'Your own models on your GPU. The reference is repeated across the strip and redrawn per pose (img2img).', comfyExtra),
-      S.providers.some(p => p.id === 'mock') ? providerCard('mock', 'Test fixtures (no AI)', 'Returns bundled sample art labelled TEST FIXTURE — for trying the workflow only.') : null),
+      providerCard('comfyui', 'Local ComfyUI', 'Your own models on your GPU. The reference is repeated across the strip and redrawn per pose (img2img).', form('comfyui')),
+      ...generators(false).filter(p => !['codex', 'comfyui'].includes(p.id)).map(p => providerCard(p.id, p.name, p.family === 'comfyui' ? L('Another ComfyUI server.', '另一台 ComfyUI。') : p.capabilities?.reference_images ? L('Your connection. The reference picture is sent along.', '你接入的接口，会一并发送参考图。') : L('Your connection. It cannot take a reference picture, so it will not keep this character.', '你接入的接口。它不接受参考图，因此无法保持这个角色。'), form(p.id), p.status.available && !!(p.family === 'comfyui' || p.capabilities?.reference_images))),
+      S.providers.some(p => p.id === 'mock') ? providerCard('mock', 'Test fixtures (no AI)', 'Returns bundled sample art labelled TEST FIXTURE — for trying the workflow only.') : null,
+      el('button', { class: 'small', onclick: () => window.studioShowTab('connections') }, L('+ Connect another API', '+ 接入其他接口'))),
     el('div', {}, el('div', { class: 'card' }, el('h3', {}, 'Actions to generate'), ...rows, el('p', {}, cost),
       el('p', { class: 'small muted' }, 'Runs as a queue: every selected action is generated, checked and cut one after another. You can leave it running and review everything at the end.'),
       el('button', { class: 'primary big', onclick: run }, '▶ Run pipeline'), prog), settingsCard)),
@@ -361,10 +369,10 @@ async function stepReview(body, go, root) {
   const assets = {};
   await Promise.all(done.map(async a => { try { assets[a.id] = await api(`${proj()}/assets/${a.asset_id}`); } catch (e) { /* deleted */ } }));
   const redoFrame = (pa, a, i) => guard(async () => {
-    const note = prompt(t(`${pa.name} — frame ${i + 1}: what should change? (leave empty to just redo it)`), '');
-    if (note === null) return;
-    if (!W.provider || !avail(W.provider)) W.provider = ['codex', 'comfyui'].find(avail) || 'mock';
-    const job = await api(`${proj()}/assets/${a.id}/regenerate`, { body: { index: i, provider_id: W.provider, workflow_id: W.workflow || null, note, params: genParams() } });
+    const note = await ask(`${pa.name} · ${L('frame', '第')} ${i + 1}${L('', ' 帧')}`, { label: L('What should change? Leave empty to just redo it.', '想改什么？留空则直接重画。'), ok: L('Redraw frame', '重画这一帧') });
+    if (note === undefined) return;
+    const by = known(S.flow?.routes?.frames) ? S.flow.routes.frames : known(W.provider) ? W.provider : routed('frames') || 'mock';
+    const job = await api(`${proj()}/assets/${a.id}/regenerate`, { body: { index: i, provider_id: by, workflow_id: provider(by)?.family === 'comfyui' ? W.workflow || null : null, note, params: by === W.provider ? genParams() : {} } });
     toast('Regeneration queued');
     await waitJob(job, async () => { toast('Frame regenerated'); renderWizard(root); });
   });

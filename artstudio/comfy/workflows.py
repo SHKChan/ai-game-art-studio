@@ -151,6 +151,9 @@ def validate_against_server(tpl: dict, object_info: dict, api_prompt: dict | Non
     missing_nodes = sorted({n["class_type"] for n in wf.values() if n["class_type"] not in object_info} |
                            {n for n in tpl.get("required_nodes", []) if n not in object_info})
     missing_models, bad_values = [], []
+    # images are uploaded for the run; a real server lists only the files directly in its input folder, never uploads in
+    # a subfolder, so these inputs cannot be checked against the list
+    uploads = {(t["node"], t["input"]) for name, i in tpl["inputs"].items() if i["type"] in ("image", "mask") for t in tpl["mappings"].get(name, [])}
     for nid, node in wf.items():
         info = object_info.get(node["class_type"])
         if not info:
@@ -158,7 +161,7 @@ def validate_against_server(tpl: dict, object_info: dict, api_prompt: dict | Non
         spec_all = {**info.get("input", {}).get("required", {}), **info.get("input", {}).get("optional", {})}
         for k, v in node.get("inputs", {}).items():
             spec = spec_all.get(k)
-            if not spec or isinstance(v, list):
+            if not spec or isinstance(v, list) or (nid, k) in uploads:
                 continue
             choices = spec[0] if isinstance(spec[0], list) else (spec[1].get("options") if spec[0] == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict) else None)
             if choices is not None and isinstance(v, str) and v not in choices and not v.startswith("__pending_upload__"):

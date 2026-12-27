@@ -1,5 +1,5 @@
 // Animation Studio: playback, timeline editing, onion skin, anchor editing, comparison, events, layers, QA.
-import { S, api, el, toast, guard, emit, fileUrl, badge, fixtureBadge, refreshProject, select, readFile, waitJob, assetsOfProject } from './core.js';
+import { S, api, el, toast, guard, emit, fileUrl, badge, fixtureBadge, refreshProject, select, readFile, waitJob, assetsOfProject, generatorSelect, generators, L } from './core.js';
 import { openInForge } from './forge.js';
 import { openSpriteEditor } from './sprite.js';
 
@@ -157,9 +157,10 @@ export async function renderAnimation(root) {
     tl.append(t);
   });
   const side = el('div', { class: 'card' });
-  const renderSide = () => { side.innerHTML = ''; side.append(...frameTools(root, canvas)); };
+  const renderSide = () => { side.innerHTML = ''; side.append(...frameTools(root, canvas).filter(Boolean)); };
   const head = el('div', { class: 'row' }, el('h3', {}, a.name), badge(a.status), badge(a.art_style, ''), fixtureBadge(a), el('span', { class: 'muted small' }, `${A.name} · ${A.direction} · provider ${a.provider.id}`),
     el('span', { class: 'spacer' }), a.procedural?.builder && a.ownership !== 'linked' ? el('button', { title: 'Load its recipe into Pixel Forge; redoing keeps the current result as a version', onclick: () => openInForge(a) }, '↻ Redo in Pixel Forge') : null,
+    el('button', { onclick: () => window.studioShowTab('remix', { assets: [a.id] }) }, L('✦ Remix', '✦ 改造')),
     el('button', { class: 'primary', onclick: () => guard(() => openSpriteEditor(a.id, { frame: V.cur, onClose: () => renderAnimation(root) })) }, '✎ Edit pixels'));
   const fixtureWarn = a.provider.is_test_fixture ? el('div', { class: 'warnbox' }, 'This asset contains TEST FIXTURE output from a mock provider. It is not AI-generated artwork.') : null;
   root.append(el('div', { class: 'grid cols3' },
@@ -255,8 +256,7 @@ async function visualReview(root, verdict) {
 
 function frameTools(root, canvas) {
   const a = V.asset; const f = frames()[V.cur]; const i = V.cur;
-  const provs = S.providers.filter(p => ['comfyui', 'mock', 'codex'].includes(p.id));
-  const prov = select(provs.map(p => [p.id, `${p.id}${p.status.available ? '' : ' (unavailable)'}`]), provs.find(p => p.status.available)?.id);
+  const prov = generatorSelect(S.flow?.routes?.frames || generators(false).find(p => p.status.available)?.id || 'mock', { auto: false });
   const wf = select([['', '— workflow (ComfyUI) —'], ...S.workflows.map(w => [w.id, `${w.id} [${w.verification}]`])], 'sd-pose-keyframe');
   const params = el('textarea', { class: 'mono', placeholder: '{"checkpoint": "...", "steps": 24}' }, '{}');
   const note = el('input', { placeholder: 'what to fix (e.g. keep both hands on the hilt)' });
@@ -285,9 +285,7 @@ function frameTools(root, canvas) {
     el('div', { class: 'form' }, 'Provider', prov, 'Workflow', wf, 'Fix note', note),
     el('details', {}, el('summary', { class: 'small muted' }, 'workflow parameters (JSON)'), params),
     el('button', { class: 'primary', onclick: () => guard(async () => {
-      const p = S.providers.find(x => x.id === prov.value);
-      if (!p?.status.available) throw new Error(`${prov.value} is unavailable: ${p?.status.reason}`);
-      const job = await api(`/api/projects/${S.project}/assets/${a.id}/regenerate`, { body: { index: i, provider_id: prov.value, workflow_id: wf.value || null, params: JSON.parse(params.value || '{}'), note: note.value } });
+      const job = await api(`/api/projects/${S.project}/assets/${a.id}/regenerate`, { body: { index: i, provider_id: prov.value, workflow_id: S.providers.find(x => x.id === prov.value)?.family === 'comfyui' ? wf.value || null : null, params: JSON.parse(params.value || '{}'), note: note.value } });
       toast('Regeneration queued'); await waitJob(job, () => { toast('Frame regenerated'); renderAnimation(root); });
     }) }, 'Regenerate this frame'),
     el('h4', {}, 'Use as character master candidate'),

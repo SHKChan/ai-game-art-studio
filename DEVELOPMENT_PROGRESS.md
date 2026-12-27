@@ -3,7 +3,7 @@
 Labels: **implemented** · **offline-tested** (executed here with real data) · **mock-tested** (only against mock providers) ·
 **production-verified** (Stage B on a real ComfyUI — none yet).
 
-## Current state (2026-12-03, v0.9.0 + Unreleased)
+## Current state (2026-12-27, v0.11.0)
 
 Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion Studio** (character animation, was Engine B),
 **Asset Import** (import, was Engine C).
@@ -38,9 +38,16 @@ Tool names: **Pixel Forge** (procedural pixel engine, was Engine A), **Motion St
 | Asset manager P2.1: `source.json` in the pack folder, templates + fingerprints, unrecognised-folder choices (template / manual / ignore, human-only), installers write descriptors, Character Kit base found by `provides` | offline-tested | tests/test_sources.py (10, +2: three choices incl. validation / unique ids / path refusal; base body in an arbitrarily named folder). On the PC `assets sources --all` lists the 5 existing folders as unrecognised with the right template each (tiny-rpg, craftpix-dungeon, pvfx-foundry, character-pack, craftpix-base) — **not applied** (owner's choice). UI cards not yet checked in a browser |
 | MCP server P3 (`artstudio/mcp`): stdlib JSON-RPC stdio, tools from the op table, agent channel `/api/agent/ops` (token in `run/studio.json`), auto-start of the studio, images as MCP content, `studio_guide` + 3 prompts, `mcp install|uninstall|status` (Claude Code / Codex), `.mcp.json`; Pixel Forge `forge_redo` (in place, full versions, restore); asset review inbox (`submit_for_review`, `wait_for_review`) | offline-tested | tests/test_mcp.py (9): handshake, tool table = mcp ops (no human-only tools / params), prompts, guide, forge preview/create/redo/versions with image content, human-only refusal, agent token + Origin refusal, redo rules, restore, review round trip, install/uninstall keep other entries. Stdio smoke test on the device VM: a real `python -m artstudio.mcp` process started the studio itself (1.6 s), ran forge preview/create/redo, the review inbox and health; the studio kept running after the MCP process exited. **Not yet tried from a real Claude Code / Codex session; Codex config keys unchecked against a live Codex** |
 | P4 UI shell + review (`artstudio/web`: app.js shell, review.js, board.js, activity.js, system.js, palette.js): left nav, review inbox start page, four-direction G3 review with pins / reason codes / keyboard, G1/G2/G4 gallery, batch accept, characters board, Agent activity (jobs `by`), System & settings, Ctrl+K, health dots, Forge sticky save + redo/versions | offline-tested | tests/ui_review_playwright.py (self-contained, seeded fixtures: inbox count, rework refused without reason / direction, rework with silhouette:left + pin stored in reviews.jsonl, keyboard approve, solo view, batch accept/rework stored, board, palette; dark/light × en/zh + 400 px screenshots inspected); tests/ui_playwright.py whole flow passes on the new nav; test_mcp ReviewUiDataTests. Run in the cloud sandbox (Python 3.13, Chromium); **not yet looked at on the owner's PC** |
+| v0.10 settings, connections, AI flow, remix, library, prop turner | offline-tested (custom servers, TripoSR and ComfyUI doubles) | tests/test_workbench.py (40), tests/ui_workbench_playwright.py (en / zh, dark / light, 1500 / 1100 / 400 px); screenshots inspected |
+| v0.10 one-click ComfyUI | **installed and run for real on Linux without a GPU** (ComfyUI 0.50.0, Python 3.13, torch 2.16): install, test start, start / stop from the UI, model lists, upload → prompt → WebSocket → download with a random-weight checkpoint (protocol only, no art) | cloud sandbox 2026-12-27. **Windows + NVIDIA not run**; model catalogue links not checked (Hugging Face blocked there) |
+| v0.10 one-click TripoSR | program, Python and packages installed for real on Linux; TripoSR's own code ran end to end on the replacement marching cubes (orientation checked on a sphere) with random weights; **weights download and a real model not run** | cloud sandbox 2026-12-27 |
+| v0.11 AI easel, live dashboard, picture to 3D, skill composer, agent operations | offline-tested with the mock ComfyUI (incl. preview pictures) and the TripoSR double; a real `python -m artstudio.mcp` process made, changed and exported a composed skill | tests/test_easy.py, tests/ui_easy_playwright.py (en / zh, dark / light, 1500 / 1100 / 400 px); screenshots inspected. **Not run:** real models, NVIDIA live values, Windows, a real Claude Code / Codex / Cursor session |
 | Stage B | **not run** | needs the ComfyUI PC |
 
 ## Commands executed (results read)
+
+- 2026-12-27 v0.10 (cloud sandbox, Python 3.13, Chromium): `scripts/run_tests.py`, `tests/ui_playwright.py`,
+  `tests/ui_review_playwright.py`, `tests/ui_workbench_playwright.py` → all pass.
 
 - 2026-12-03 P4 (cloud sandbox copy of the repo, Python 3.13 + Chromium): `tests/ui_playwright.py` against a fresh
   workspace with the fake Codex → passed; `tests/ui_review_playwright.py` → passed; screenshots inspected.

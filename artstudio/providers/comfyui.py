@@ -39,15 +39,29 @@ class ComfyHTTP:
         self.base = cfg.url.rstrip("/")
         tok = os.environ.get(cfg.api_key_env) if cfg.api_key_env else None
         self.headers = {"Authorization": f"Bearer {tok}"} if tok else {}
+        self.prefix: str | None = None      # "/api" on current servers (plain routes are deprecated there), "" on older ones
 
     def _req(self, method, path, data=None, headers=None, timeout=None, raw=False):
+        if self.prefix is None:
+            try:
+                self.prefix = "/api"
+                self._send("GET", "/system_stats", timeout=timeout)
+            except GenerationError as e:
+                self.prefix = None if e.code == "unreachable" else ""
+                if e.code == "unreachable":
+                    raise
+            except ValueError:          # answered, but not with JSON: an older server or a proxy page
+                self.prefix = ""
+        return self._send(method, path, data, headers, timeout, raw)
+
+    def _send(self, method, path, data=None, headers=None, timeout=None, raw=False):
         h = dict(self.headers)
         h.update(headers or {})
         body = data
         if isinstance(data, (dict, list)):
             body = json.dumps(data).encode()
             h["Content-Type"] = "application/json"
-        req = request.Request(self.base + path, data=body, method=method, headers=h)
+        req = request.Request(self.base + (self.prefix or "") + path, data=body, method=method, headers=h)
         try:
             with request.urlopen(req, timeout=timeout or self.cfg.connect_timeout_s) as r:
                 payload = r.read()
@@ -86,7 +100,7 @@ class ComfyHTTP:
     def ws_url(self, client_id: str) -> str:
         u = parse.urlparse(self.base)
         scheme = "wss" if u.scheme == "https" else "ws"
-        return f"{scheme}://{u.netloc}{u.path}/ws?clientId={client_id}"
+        return f"{scheme}://{u.netloc}{u.path}{self.prefix or ''}/ws?clientId={client_id}"
 
 
 class ComfyUIProvider(Provider):
@@ -94,6 +108,8 @@ class ComfyUIProvider(Provider):
     name = "ComfyUI"
     kind = "image_generation"
     counts_toward_budget = True
+    family = "comfyui"
+    grid_reference = True
 
     def __init__(self, cfg: ComfyConfig, library: WorkflowLibrary):
         self.cfg = cfg
@@ -123,6 +139,26 @@ class ComfyUIProvider(Provider):
         info = self.http.get("/object_info", timeout=max(30, self.cfg.connect_timeout_s))
         self._object_info_cache = (time.time(), info)
         return info
+
+    # /object_info inputs that list model files, by the word people use for them
+    MODEL_LISTS = {"checkpoints": ("CheckpointLoaderSimple", "ckpt_name"), "loras": ("LoraLoader", "lora_name"),
+                   "vae": ("VAELoader", "vae_name"), "controlnet": ("ControlNetLoader", "control_net_name"),
+                   "diffusion_models": ("UNETLoader", "unet_name"), "upscale_models": ("UpscaleModelLoader", "model_name")}
+
+    def model_lists(self, refresh: bool = False) -> dict:
+        """What the server has installed: {"checkpoints": [...], ..., "samplers": [...], "schedulers": [...]}."""
+        info = self.object_info(refresh)
+
+        def options(node, key):
+            spec = {**info.get(node, {}).get("input", {}).get("required", {})}.get(key)
+            if not spec:
+                return []
+            if isinstance(spec[0], list):
+                return [str(x) for x in spec[0]]
+            return [str(x) for x in (spec[1].get("options") or [])] if len(spec) > 1 and isinstance(spec[1], dict) else []
+        out = {k: options(*v) for k, v in self.MODEL_LISTS.items()}
+        out["samplers"], out["schedulers"] = options("KSampler", "sampler_name"), options("KSampler", "scheduler")
+        return out
 
     def capabilities(self) -> dict:
         return {"categories": sorted({t["category"] for t in self.library.list() if t.get("valid")}),
@@ -178,7 +214,9 @@ class ComfyUIProvider(Provider):
                 code = "missing_nodes" if check["missing_nodes"] else ("missing_models" if check["missing_models"] else "invalid_values")
                 raise GenerationError(f"Workflow '{tpl['id']}' is not runnable on this server: {code}", code, check)
             ctx.check_cancel()
-            resp = self.http.post("/prompt", {"prompt": api_prompt, "client_id": client_id}, timeout=30)
+            # preview_method: newer servers draw live previews for this run even when started without --preview-method
+            resp = self.http.post("/prompt", {"prompt": api_prompt, "client_id": client_id, "extra_data": {"preview_method": "auto"}}, timeout=30)
+            ctx.live_start({k: v.get("class_type") for k, v in api_prompt.items()}, provider=self.id, model=bound.get("checkpoint") or bound.get("unet"))
             if resp.get("node_errors"):
                 raise GenerationError("ComfyUI rejected the workflow", "invalid_workflow", {"node_errors": resp["node_errors"]})
             prompt_id = resp["prompt_id"]
@@ -206,7 +244,7 @@ class ComfyUIProvider(Provider):
         if not images:
             raise GenerationError("Prompt finished but produced no retrievable outputs", "no_outputs", {"outputs": list(entry.get("outputs", {}))})
         ctx.progress(1.0, f"{len(images)} output(s)")
-        meta = {"provider": "comfyui", "server": self.cfg.url, "comfyui_version": st.details.get("comfyui_version"),
+        meta = {"provider": self.id, "server": self.cfg.url, "comfyui_version": st.details.get("comfyui_version"),
                 "workflow_id": tpl["id"], "workflow_category": tpl["category"], "workflow_verification": tpl["verification"],
                 "prompt_id": prompt_id, "params": bound, "outputs": [p.name for p in images],
                 "is_test_fixture": is_mock}
@@ -221,6 +259,7 @@ class ComfyUIProvider(Provider):
             try:
                 ws = WebSocket(self.http.ws_url(client_id), timeout=self.cfg.connect_timeout_s, headers=self.http.headers)
                 ws.settimeout(self.cfg.poll_interval_s)
+                ws.on_binary = lambda b: self._on_preview(b, ctx)
             except (OSError, WebSocketError) as e:
                 log.warning("websocket unavailable (%s); falling back to polling", e)
                 ws = None
@@ -279,11 +318,13 @@ class ComfyUIProvider(Provider):
             return False
         if t == "progress":
             frac = d.get("value", 0) / max(1, d.get("max", 1))
+            ctx.live_step(d.get("value", 0), d.get("max", 1))
+            ctx.live["node"] = d.get("node") or ctx.live.get("node")      # its "executing" may have come before we listened
             ctx.progress(0.1 + 0.85 * frac, f"node {d.get('node')} step {d.get('value')}/{d.get('max')}")
         elif t == "executing":
             if d.get("node") is None and d.get("prompt_id") == prompt_id:
                 return True
-            ctx.state["last_node"] = d.get("node")
+            ctx.state["last_node"] = ctx.live["node"] = d.get("node")
         elif t == "execution_success":
             return True
         elif t == "execution_error":
@@ -291,6 +332,15 @@ class ComfyUIProvider(Provider):
         elif t == "execution_interrupted":
             raise Cancelled("Interrupted on the ComfyUI server")
         return False
+
+    @staticmethod
+    def _on_preview(b: bytes, ctx: JobContext) -> None:
+        """Binary frame: event type, then (1) image type + picture or (4) metadata length + JSON + picture."""
+        kind = int.from_bytes(b[:4], "big")
+        data = b[8:] if kind == 1 else b[8 + int.from_bytes(b[4:8], "big"):] if kind == 4 else b""
+        mime = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png" if data[:4] == b"\x89PNG" else None
+        if mime and len(data) < 4_000_000:
+            ctx.live_preview(mime, data)
 
     def _cancel_remote(self, prompt_id: str) -> None:
         try:

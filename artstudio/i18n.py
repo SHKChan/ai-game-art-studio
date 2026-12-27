@@ -22,6 +22,16 @@ CODES = {
     "char3d_missing": "该角色还没有 3D 流水线（先运行 char3d create）", "human_only": "这是人工决定：请在工作室界面操作，或在命令行加 --i-am-human",
     "review_reason_required": "返工至少需要一个原因码或一个图上标注", "not_implemented": "该功能尚未实现",
     "no_change": "修改没有带来任何变化（参数和快速编辑都相同）", "calls_required": "该素材由调用列表绘制：重做需要提供完整的新调用列表 calls",
+    "bad_key": "API 密钥格式不对（包含换行、空格或非英文字符）", "key_again": "服务器地址变了，请重新填写 API 密钥（已保存的密钥不会发给新的服务器）",
+    "auth_failed": "密钥被拒绝，或没有权限", "not_found": "地址不存在，请检查接口地址", "rate_limited": "服务限流，请稍后再试", "http_error": "服务返回错误",
+    "bad_response": "服务返回的内容无法识别", "no_reference_support": "该生成服务不支持参考图，请换一个", "daily_limit": "已达到你设置的每日调用上限，可在「AI 流程」里调整",
+    "setting_locked": "该设置由环境变量指定，请在那里修改", "local_only": "只能在运行工作室的那台电脑上操作", "bad_config": "studio.config.json 不是有效的 JSON，请先修复或移走",
+    "disk_full": "磁盘空间不足", "download_failed": "下载失败", "install_failed": "安装步骤失败，详情见日志", "no_cuda": "PyTorch 无法使用你的显卡：请更新显卡驱动，或在设置里换用较旧的 PyTorch 版本（如 cu126）后重新安装",
+    "comfy_missing": "这台电脑上还没有安装或接入 ComfyUI", "comfy_crashed": "ComfyUI 启动后立即退出", "remote_comfy": "ComfyUI 地址指向另一台电脑；要在本机启动，请改为 http://127.0.0.1:8188",
+    "not_managed": "这个 ComfyUI 不是由工作室启动的，请在它自己的窗口里关闭", "triposr_missing": "还没有安装 TripoSR（系统与设置 → 环境部署）",
+    "pickle_model": "这种格式的文件在加载时可以执行代码。建议使用 .safetensors；若信任来源，可确认后继续", "exists": "已经存在", "busy": "正在进行中，请稍候",
+    "nothing_selected": "请至少选择一个素材", "bad_remix": "这个步骤无法执行", "remix_asset_missing": "请为这一步选择素材", "bad_mesh": "模型文件不可用", "gone": "这张图已不再保存",
+    "no_description": "请先写下描述", "confirm_mismatch": "需要确认", "linked_readonly": "链接素材是只读的，请先创建可编辑副本",
     "not_redoable": "该素材没有可修改的配方参数，请重新绘制一个", "version_incomplete": "这个版本无法恢复（缺少帧文件），请恢复标注为「before redo」的版本",
 }
 
@@ -52,6 +62,17 @@ PATTERNS = [
     (r"^Timed out after (\d+)s$", "{0} 秒后超时"), (r"^Select one or more animation assets$", "请选择一个或多个动画素材"),
     (r"^Atlas would be (\d+)x(\d+); exceeds max (\d+).*$", "图集尺寸 {0}x{1} 超过上限 {2}，请拆分导出或减少帧数"),
     (r"^unknown tool '(.+)'.*$", "未知的引擎工具：{0}"), (r"^row (\d+) col (\d+): character '(.+)' is not in the legend$", "第 {0} 行第 {1} 列：字符“{2}”不在图例中"),
+    (r"^Daily limit reached \((\d+) generation calls\).*$", "已达到每日上限（{0} 次调用），可在「AI 流程」里调整"), (r"^(.+) must be a number$", "“{0}”需要填写数字"),
+    (r"^(.+) must be between (\S+) and (\S+)$", "“{0}”须在 {1} 到 {2} 之间"), (r"^(.+): file not found: (.+)$", "“{0}”：找不到文件 {1}"),
+    (r"^(.+): (.+) does not look like the right program$", "“{0}”：{1} 看起来不是对应的程序"), (r"^(.+): this folder does not exist: (.+)$", "“{0}”：文件夹不存在 {1}"),
+    (r"^(.+) must be a full path$", "“{0}”需要填写完整路径"), (r"^(.+) must start with http:// or https://$", "“{0}”必须以 http:// 或 https:// 开头"),
+    (r"^Give the (.+) a name$", "请填写名称"), (r"^Enter the model name$", "请填写模型名称"), (r"^Enter a name$", "请填写名称"), (r"^(.+) is not valid JSON.*$", "“{0}”不是有效的 JSON"),
+    (r"^This is not a ComfyUI folder .*: (.+)$", "这不是 ComfyUI 文件夹（应包含 main.py、nodes.py 和 comfy/）：{0}"), (r"^This install is already running$", "已经在安装中"),
+    (r"^Not enough disk space: about (\d+) GB needed, (\S+) GB free.*$", "磁盘空间不足：约需 {0} GB，剩余 {1} GB。请在设置里更换安装位置"), (r"^Not enough disk space: (.+) needed, (.+) free on (.+)$", "磁盘空间不足：需要 {0}，{2} 剩余 {1}"),
+    (r"^Step (\d+) \((.+?)\): (.+)$", "第 {0} 步（{1}）：{2}"), (r"^Nothing is visible any more after these steps$", "执行这些步骤后画面已经空了"), (r"^AI redraw takes up to 16 frames; this animation has (\d+)\..*$", "AI 改图最多支持 16 帧，这个动画有 {0} 帧。请先用「选取帧」步骤另存一份"),
+    (r"^Write what should change$", "请写下想改什么"), (r"^Give the look a name$", "请给风格起个名字"), (r"^Add at least one step first$", "请先添加至少一个步骤"), (r"^There already is a collection “(.+)”$", "已经有名为「{0}」的集合"),
+    (r"^Only \.safetensors, \.sft and \.gguf files are accepted$", "只接受 .safetensors、.sft 和 .gguf 文件"), (r"^(.+) is already there$", "{0} 已经存在"), (r"^Cannot reach (\S+): (.+)$", "无法连接 {0}：{1}"),
+    (r"^No answer from (\S+) within (\S+) s$", "{0} 在 {1} 秒内没有响应"), (r"^HTTP (\d+) from (\S+): (.+)$", "{1} 返回错误 {0}：{2}"), (r"^No API key yet.*$", "还没有填写 API 密钥（系统与设置 → API 与接口）"),
     (r"^Open the studio at / first.*$", "请先从首页打开工作室（缺少会话 Cookie）"), (r"^missing field (.+)$", "缺少字段：{0}"),
 ]
 _COMPILED = [(re.compile(p), z) for p, z in PATTERNS]
@@ -64,13 +85,26 @@ def normalize(lang: str | None) -> str:
     return "zh-CN" if lang.lower().startswith("zh") else "en"
 
 
+_TERMS: dict[str, str] = {}
+
+
+def _term(text: str | None) -> str:
+    """Names of settings and remix steps inside a message, and a message inside a message ("Step 2 (Outline): …")."""
+    if not _TERMS:
+        from .remix import OPS
+        from .settings import SPEC
+        _TERMS.update({s.label[0]: s.label[1] for s in SPEC}, **{o.label: o.zh for o in OPS.values()})
+    text = text or ""
+    return _TERMS.get(text) or next((z.format(*m.groups()) for rx, z in _COMPILED if (m := rx.match(text))), text)
+
+
 def localize(message: str, code: str | None = None, lang: str = "en") -> str:
     if normalize(lang) == "en":
         return message
     for rx, zh in _COMPILED:
         m = rx.match(message)
         if m:
-            return zh.format(*m.groups())
+            return zh.format(*[_term(g) for g in m.groups()])
     if code and code in CODES:
         return f"{CODES[code]}（{message}）"
     return message

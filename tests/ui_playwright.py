@@ -37,7 +37,6 @@ def main():
         page = b.new_page(viewport={"width": 1500, "height": 950})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.on("dialog", lambda d: d.accept("keep the sword in both hands"))
         page.goto(URL)
         # Home: create a project via the inline form, then the three entry points appear
         page.locator("#projectForm input").first.fill("UI Test RPG")
@@ -100,7 +99,9 @@ def main():
         shot(page, "13_wizard_review")
         w.locator(".rcard").first.get_by_role("button", name="✓ Approve").click()
         expect(w.locator(".rcard").first.locator(".badge.approved")).to_be_visible(timeout=20000)
-        w.locator(".rcard").nth(1).locator(".fstrip figure").nth(1).click()   # redo one frame (dialog accepted)
+        w.locator(".rcard").nth(1).locator(".fstrip figure").nth(1).click()   # redo one frame, with a wish
+        page.locator("dialog input").fill("keep the sword in both hands")
+        page.locator("dialog").get_by_role("button", name="Redraw frame").click()
         page.locator("#toast", has_text="Frame regenerated").wait_for(timeout=60000)
         # Sprite editor: inspect one pixel, recolour it, delete another, save as a patch layer
         w.locator(".rcard").first.get_by_role("button", name="✎ Edit pixels").click()
@@ -162,7 +163,7 @@ def main():
         page.wait_for_selector("text=Knight light", timeout=60000)
         shot(page, "02_library")
         # Animation editor (advanced): open the attack animation, play, onion skin, compare
-        page.locator(".asset", has_text="Knight light").first.click()
+        page.locator(".asset", has_text="Knight light").first.dblclick()
         page.wait_for_selector("#tab-animation canvas")
         expect(page.locator("#subnav").get_by_role("tab", name="Animation editor")).to_be_visible()
         page.get_by_role("button", name="▶ Play").click()
@@ -192,7 +193,7 @@ def main():
         page.wait_for_selector("text=Directional masters")
         shot(page, "05_character")
         # Generation & workflows (advanced)
-        nav(page, "System & settings", "Generation & workflows")
+        nav(page, "AI flow", "Generation & workflows")
         page.wait_for_selector("text=ComfyUI workflow templates")
         shot(page, "06_generation")
         # Export
@@ -205,6 +206,9 @@ def main():
         page.reload()
         nav(page, "Characters", "Board")
         expect(page.locator("#tab-board .pick", has_text="Test Knight")).to_be_visible(timeout=20000)
+        page.evaluate("for (let i = 0; i < 3; i++) window.studioShowTab('board')")   # opened again while still drawing
+        page.wait_for_load_state("networkidle")
+        expect(page.locator("#tab-board h1")).to_have_count(1)
         shot(page, "07b_board")
         # Theme: System / Dark / Light
         page.select_option("#themeSelect", "light")
@@ -222,7 +226,7 @@ def main():
         for i, (sec, tab, marker) in enumerate([("待审查", None, "让 Agent 开始干活"), ("角色", "动作工作室", "你的角色"), ("角色", "看板", "2D 动作"),
                                                 ("像素工坊", None, "技能与特效"), ("资源管理器", "素材导入", "导入并处理"), ("资源管理器", "资源库", "素材"),
                                                 ("导出", None, "导出记录"), ("角色", "动画编辑器", "选择一个动画"), ("角色", "角色详情", "新建角色"),
-                                                ("系统与设置", "生成与工作流", "生成动画关键帧"), ("像素工坊", "像素文档", "像素引擎配方"),
+                                                ("AI 流程", "手动生成与工作流", "生成动画关键帧"), ("像素工坊", "像素文档", "像素引擎配方"),
                                                 ("Agent 动态", None, "谁、什么时候"), ("系统与设置", "健康与设置", "服务")]):
             nav(page, sec, tab)
             page.locator(f"text={marker} >> visible=true").first.wait_for(timeout=20000)

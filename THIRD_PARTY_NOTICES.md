@@ -51,3 +51,9 @@ The importers in `artstudio/packs/` read packs that the owner downloads and inst
 - Free 2D Top-Down Pixel Dungeon Asset Pack — Craftpix.net (https://craftpix.net/file-licenses/). Use in games; not redistributable.
 - PVFX Foundry 1.x sprite sheets and manifests — CC0 1.0 (publisher's asset scope in the pack's LICENSE.txt).
 - Craftpix Free Base 4-Direction Male / Female Character (character kit, v0.7) — Craftpix.net licence; not redistributable.
+
+## Programs the studio can install on request (not part of this repository)
+
+- **ComfyUI** (comfyanonymous/ComfyUI, GPL-3.0) and **TripoSR** (VAST-AI-Research/TripoSR, MIT) are downloaded from their own
+  repositories into the person's install folder and run as separate programs. `artstudio/envs/triposr_shim/` is the studio's own code.
+- Model files come from their publishers under their own licences; the Environments page names them.

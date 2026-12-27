@@ -1,25 +1,35 @@
 # AI Game Art Studio
 
-[简体中文](README.zh-CN.md) · Version **0.8.1** ([CHANGELOG](CHANGELOG.md)) · Licence MIT
+[简体中文](README.zh-CN.md) · Version **0.11.0** ([CHANGELOG](CHANGELOG.md)) · Licence MIT
 
 A **local-first studio for 2D game art**: pixel art and HD illustration, from a single icon to animated character
 sprites, exported straight into game engines. It is a self-contained Python app (Pillow + numpy) with a web UI in
-English and Chinese. It needs no cloud service, database or paid API.
+English and Chinese. It needs no cloud service, database or paid API; connect one when you want to.
 
 ![chest opening](deliverables/poc/contact_sheets/A_chest_open.png)
 
 ## What it can do
 
-The studio has three tools. They all produce the **same asset format**, so editing, QA and export work on everything.
+The studio has five tools. They all produce the **same asset format**, so editing, QA and export work on everything.
 
 | Tool | Use it for | How |
 |---|---|---|
 | **🔥 Pixel Forge** | Skill effects, items, icons, props, scenery, 4-direction class characters | Built-in pixel builders with a **live editor**: variant, size, speed, colours, outline, glow, flip, scale. Layered and replayable. Offline, no AI. |
 | **🎬 Motion Studio** | A character's action frames: idle, walk, attack, custom moves | Reference image (uploaded or generated from a description) → actions → one sheet per action, drawn by the **Codex CLI** or your local **ComfyUI**; cut, aligned and cleaned locally; pixel-level sprite editor. |
 | **📥 Asset Import** | Art you already have | PNG / sequences / sprite sheets / GIF / APNG / MP4 / WebM: remove the background, slice, align. |
+| **🖌 AI easel** | People new to AI | One click sets up ComfyUI / TripoSR; one sentence → pictures, one picture → 3D. Errors in plain words with a button that fixes them, live progress. [Guide](docs/easy.md) |
+| **✦ Remix** | New art out of art you already have | 29 steps and 20 ready-made looks (colour, shape, motion, combining), batches, **AI redraw** from one sentence, **3D turnaround** of props; origin and older versions are kept. |
+
+**You decide where the AI comes from:** install local **ComfyUI / TripoSR** with one click, or connect your own APIs and local
+servers. Who does each step, how many calls are allowed and whether it waits for your go is set in *AI flow*. See
+[docs/workbench.md](docs/workbench.md).
+
+**Skill composer:** new skills out of basic ones, e.g. lightning strikes and the ground turns to lava ([docs/skills.md](docs/skills.md)).
+**Agents (MCP):** Claude Code, Codex, Cursor … can run the whole studio; you switch what they may do ([docs/mcp.md](docs/mcp.md)).
 
 Shared features:
 
+- **Library:** collections, favourites, saved searches, multi-select actions, origin of remixed assets, trash, duplicates, disk use.
 - **Characters:** identity fields, side / 4 / 8 directions, candidate → approved **locked** master, history.
 - **Animation editing:** playback, FPS, per-frame duration, onion skin, pivots, reorder / duplicate / replace frames,
   selective regeneration, events, effect layers, version snapshots.

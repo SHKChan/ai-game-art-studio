@@ -227,7 +227,9 @@ class Char3DService:
         return {"node": node, "run_id": run_id, "outputs": outputs, "invalidated": stale, "job": job}
 
     def review(self, pid: str, cid: str, gate: str, decision: str, reasons: list[str] | None = None, note: str = "",
-               annotations: list[dict] | None = None, by: str = "human") -> dict:
+               annotations: list[dict] | None = None, by: str | None = None) -> dict:
+        from ..jobs import ACTOR
+        by = by or ACTOR.get()
         if decision not in ("approved", "rejected"):
             raise StudioError("decision must be approved or rejected", code="bad_request")
         p = self.pipe(pid, cid)

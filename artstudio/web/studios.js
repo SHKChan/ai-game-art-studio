@@ -1,11 +1,11 @@
 // Character, Procedural, Import & Processing, Generation and Export studios.
 import { t } from './i18n.js';
-import { S, api, el, toast, guard, emit, fileUrl, charUrl, exportUrl, badge, fixtureBadge, refreshProject, select, readFile, waitJob, assetsOfProject, field, DIRS } from './core.js';
+import { S, fill, api, el, toast, guard, emit, fileUrl, charUrl, exportUrl, badge, fixtureBadge, refreshProject, select, readFile, waitJob, assetsOfProject, field, DIRS, generatorSelect, loadProfiles, L } from './core.js';
+import { paramForm } from './flow.js';
 import { renderPackBrowser } from './packs.js';
 
 const lines = (v) => (v || '').split('\n').map(s => s.trim()).filter(Boolean);
 const needProject = (root) => { if (!S.project) { root.innerHTML = '<p class="muted">Create or select a project first.</p>'; return true; } return false; };
-const providerSelect = (ids, value) => select(S.providers.filter(p => ids.includes(p.id)).map(p => [p.id, `${p.name}${p.status.available ? '' : ' — unavailable'}`]), value);
 
 // ------------------------------------------------------------------ Character Studio
 export async function renderCharacter(root) {
@@ -58,7 +58,8 @@ export async function renderCharacter(root) {
   const up = el('input', { type: 'file', accept: 'image/*' });
   up.onchange = () => guard(async () => { const data = await readFile(up.files[0]);
     await api(`/api/projects/${S.project}/characters/${c.id}/images`, { body: { filename: up.files[0].name, data, kind: upKind.value, direction: upDir.value } }); toast('Added'); renderCharacter(root); });
-  const gProv = providerSelect(['comfyui', 'mock', 'codex'], S.providers.find(p => p.id === 'comfyui' && p.status.available) ? 'comfyui' : 'mock');
+  await loadProfiles();
+  const gProv = generatorSelect(S.flow?.routes?.reference || 'auto');
   const gWf = select([['', '— workflow —'], ...(S.workflows = S.workflows.length ? S.workflows : await api('/api/workflows')).map(w => [w.id, `${w.id} [${w.category}, ${w.verification}]`])], 'sd-character-reference');
   const gDir = select(c.directions, c.directions[0]);
   const gParams = el('textarea', { class: 'mono' }, '{}');
@@ -78,7 +79,7 @@ export async function renderCharacter(root) {
       el('div', { class: 'form' }, ...field('Provider', gProv), ...field('Workflow', gWf), ...field('Direction', gDir), ...field('Params JSON', gParams)),
       el('div', { class: 'row' }, el('button', { onclick: () => guard(async () => { preview.textContent = JSON.stringify(await api('/api/prompt-preview', { body: { project_id: S.project, character_id: c.id, kind: 'master_candidate', direction: gDir.value } }), null, 1); }) }, 'Preview prompt'),
         el('button', { class: 'primary', onclick: () => guard(async () => {
-          const job = await api(`/api/projects/${S.project}/generate`, { body: { provider_id: gProv.value, kind: 'master_candidate', character_id: c.id, direction: gDir.value, workflow_id: gWf.value || null, params: JSON.parse(gParams.value || '{}') } });
+          const job = await api(`/api/projects/${S.project}/generate`, { body: { provider_id: gProv.value, kind: 'master_candidate', character_id: c.id, direction: gDir.value, workflow_id: S.providers.find(p => p.id === gProv.value)?.family === 'comfyui' ? gWf.value || null : null, params: JSON.parse(gParams.value || '{}') } });
           toast('Generation queued'); await waitJob(job, () => renderCharacter(root)); }) }, 'Generate')),
       preview,
       el('h4', {}, 'Direction matrix check'),
@@ -212,9 +213,6 @@ export async function renderGenerate(root) {
   if (needProject(root)) return;
   root.innerHTML = '';
   S.workflows = await api('/api/workflows');
-  const provCards = el('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(250px,1fr))' }, ...S.providers.map(p => el('div', { class: 'card' },
-    el('div', { class: 'row' }, el('b', {}, p.name), badge(p.status.available ? 'available' : 'unavailable', p.status.available ? 'ok' : 'err'), p.status.details?.is_mock ? badge('MOCK', 'fixture') : null),
-    el('div', { class: 'small muted' }, p.status.available ? JSON.stringify(p.status.details).slice(0, 220) : p.status.reason))));
   const wfTable = el('table', {}, el('tr', {}, ...['id', 'category', 'status', 'required nodes', 'models', ''].map(h => el('th', {}, h))),
     ...S.workflows.map(w => el('tr', {}, el('td', {}, w.id, el('div', { class: 'muted' }, w.source)), el('td', {}, w.category), el('td', {}, badge(w.verification, w.verification === 'production-verified' ? 'ok' : 'warn')),
       el('td', { class: 'mono' }, (w.required_nodes || []).join(', ')), el('td', { class: 'mono' }, (w.required_models || []).map(m => m.param || m.input).join(', ')),
@@ -222,32 +220,33 @@ export async function renderGenerate(root) {
         toast(r.ok ? 'Runnable on the connected server' : `Not runnable: ${[...r.missing_nodes, ...r.missing_models.map(m => m.value)].join(', ') || 'invalid values'}`, !r.ok); }) }, 'Check'),
         w.source === 'user' ? el('button', { class: 'small danger', onclick: () => guard(async () => { await api('/api/workflows/' + w.id, { method: 'DELETE' }); renderGenerate(root); }) }, '×') : null))));
   const wfFile = el('input', { type: 'file', accept: '.json' }), wfName = el('input', { placeholder: 'name' }), wfCat = select(['text_to_image', 'image_to_image', 'character_reference', 'pose_keyframe', 'inpainting', 'image_to_video', 'background_removal'], 'image_to_image');
-  const prov = providerSelect(['comfyui', 'mock', 'codex'], S.providers.find(p => p.id === 'comfyui')?.status.available ? 'comfyui' : 'mock');
-  const wf = select([['', '— workflow —'], ...S.workflows.map(w => [w.id, `${w.id} [${w.verification}]`])], 'sd-image-to-image');
+  await loadProfiles();
+  const prov = generatorSelect(S.flow?.routes?.actions || 'auto');
+  const G = { wf: null, params: {} }, pbox = el('div', {});
+  const drawP = () => guard(async () => { fill(pbox, S.providers.some(p => p.id === prov.value) ? await paramForm(prov.value, G.wf, G.params, (w) => { G.wf = w; drawP(); }) : ''); });
+  prov.onchange = () => { G.wf = null; G.params = {}; drawP(); }; drawP();
   const ch = select([['', '—'], ...S.data.characters.map(c => [c.id, c.name])], S.character || '');
   const tpl = select(Object.keys(S.templates.animations), 'walk'), dir = select(DIRS, 'east'), mode = select(['', 'pixel', 'hd'], '');
   const layout = select([['auto', 'auto-detect sprites'], ['grid', 'grid (cols×rows)']], 'auto'), cols = el('input', { type: 'number', value: 8 }), rows = el('input', { type: 'number', value: 1 });
-  const params = el('textarea', { class: 'mono' }, '{"steps": 24}'), note = el('input', { placeholder: 'revision note' }), retries = el('input', { type: 'number', value: 1, min: 1, max: 5 });
+  const note = el('input', { placeholder: 'revision note' }), retries = el('input', { type: 'number', value: 1, min: 1, max: 5 });
   const budget = el('input', { type: 'number', value: 2, min: 0 }), dirsBatch = el('input', { value: 'south east north west' });
   const preview = el('pre', { class: 'mono small', style: 'white-space:pre-wrap' });
-  const body = () => ({ provider_id: prov.value, workflow_id: wf.value || null, character_id: ch.value || null, template: tpl.value, direction: dir.value, mode: mode.value || null,
-    kind: 'keyframes', params: JSON.parse(params.value || '{}'), note: note.value, max_attempts: +retries.value,
+  const body = () => ({ provider_id: prov.value, workflow_id: G.wf, character_id: ch.value || null, template: tpl.value, direction: dir.value, mode: mode.value || null,
+    kind: 'keyframes', params: G.params, note: note.value, max_attempts: +retries.value,
     layout: layout.value === 'grid' ? { method: 'grid', cols: +cols.value, rows: +rows.value } : { method: 'auto' } });
-  root.append(el('div', { class: 'card' }, el('h3', {}, 'Providers (checked at runtime — unavailable providers are never substituted)'), provCards),
-    el('div', { class: 'grid cols2', style: 'margin-top:12px' },
+  root.append(el('div', { class: 'grid cols2' },
       el('div', { class: 'card' }, el('h3', {}, 'Generate animation keyframes'),
-        el('div', { class: 'form' }, ...field('Provider', prov), ...field('Workflow', wf), ...field('Character', ch), ...field('Action template', tpl), ...field('Direction', dir), ...field('Mode', mode),
-          ...field('Sheet layout', el('div', { class: 'row' }, layout, cols, rows)), ...field('Params JSON', params), ...field('Note', note), ...field('Retries', retries)),
+        el('div', { class: 'form' }, ...field('Provider', prov)), pbox, el('div', { class: 'form' }, ...field('Character', ch), ...field('Action template', tpl), ...field('Direction', dir), ...field('Mode', mode),
+          ...field('Sheet layout', el('div', { class: 'row' }, layout, cols, rows)), ...field('Note', note), ...field('Retries', retries)),
         el('div', { class: 'row' }, el('button', { onclick: () => guard(async () => { if (!ch.value) throw new Error('Choose a character'); preview.textContent = JSON.stringify(await api('/api/prompt-preview', { body: { project_id: S.project, character_id: ch.value, template: tpl.value, direction: dir.value } }), null, 1); }) }, 'Preview prompt'),
-          el('button', { class: 'primary', onclick: () => guard(async () => { const p = S.providers.find(x => x.id === prov.value); if (!p.status.available) throw new Error(`${p.id} unavailable: ${p.status.reason}`);
-            const job = await api(`/api/projects/${S.project}/generate`, { body: body() }); toast('Queued'); await waitJob(job, (j) => { toast('Generated'); refreshProject(); }); }) }, 'Generate (1 call)')),
+          el('button', { class: 'primary', onclick: () => guard(async () => {             const job = await api(`/api/projects/${S.project}/generate`, { body: body() }); toast('Queued'); await waitJob(job, (j) => { toast('Generated'); refreshProject(); }); }) }, 'Generate (1 call)')),
         el('h4', {}, 'Batch over directions (explicit budget required)'),
         el('div', { class: 'form' }, ...field('Directions', dirsBatch), ...field('Budget (max calls)', budget)),
         el('button', { onclick: () => guard(async () => { const b = body(); const items = dirsBatch.value.split(/\s+/).filter(Boolean).map(d => ({ ...b, direction: d }));
           items.forEach(i => { delete i.max_attempts; });
           const job = await api(`/api/projects/${S.project}/batch`, { body: { items, budget: +budget.value } }); toast(`Batch queued (budget ${budget.value})`); await waitJob(job, () => refreshProject()); }) }, 'Run batch'),
         preview),
-      el('div', { class: 'card' }, el('h3', {}, 'ComfyUI workflow templates'), wfTable,
+      el('div', { class: 'card' }, el('h3', {}, 'ComfyUI workflow templates'), el('div', { style: 'overflow-x:auto' }, wfTable),
         el('h4', {}, 'Import workflow (API format JSON or studio template)'), el('div', { class: 'row' }, wfFile, wfName, wfCat,
           el('button', { onclick: () => guard(async () => { if (!wfFile.files[0]) throw new Error('Choose a JSON file');
             const t = await api('/api/workflows/import', { body: { workflow: await wfFile.files[0].text(), name: wfName.value || wfFile.files[0].name.replace('.json', ''), category: wfCat.value } });
@@ -261,14 +260,14 @@ export async function renderExport(root) {
   root.innerHTML = '';
   const anims = assetsOfProject(a => a.animation);
   const checks = {};
-  const list = el('div', {}, ...anims.map(a => { checks[a.id] = el('input', { type: 'checkbox' }); return el('div', { class: 'row small' }, checks[a.id], a.name, badge(a.status), fixtureBadge(a), el('span', { class: 'muted' }, `${a.animation.name}/${a.animation.direction}${a.animation.layers?.length ? ' +layers' : ''}`)); }));
+  const list = el('div', { class: 'xlist' }, ...anims.map(a => { checks[a.id] = el('input', { type: 'checkbox' }); const f = a.animation.frames[0]; return el('label', { class: 'row small xrow', 'data-n': (a.name + ' ' + (a.tags || []).join(' ')).toLowerCase() }, checks[a.id], f ? el('img', { src: fileUrl(a, f.file), alt: '', loading: 'lazy' }) : null, el('span', { 'data-no-i18n': '' }, a.name), badge(a.status), fixtureBadge(a), el('span', { class: 'muted' }, `${a.animation.name}/${a.animation.direction}${a.animation.layers?.length ? ' +layers' : ''}`)); }));
   const fmts = ['frames', 'sheet', 'atlas', 'gif', 'apng', 'json', 'cocos', 'phaser', 'godot', 'zip'];
   const fchecks = Object.fromEntries(fmts.map(f => [f, el('input', { type: 'checkbox', checked: true })]));
   const name = el('input', { value: 'game_assets' }), scale = el('input', { type: 'number', value: 2 }), pad = el('input', { type: 'number', value: 2 }), trim = el('input', { type: 'checkbox', checked: true });
   const ch = select([['', '— (direction mirroring source) —'], ...S.data.characters.map(c => [c.id, c.name])], '');
   const exports = await api(`/api/projects/${S.project}/exports`);
   root.append(el('div', { class: 'grid cols2' },
-    el('div', { class: 'card' }, el('h3', {}, 'Export'), el('h4', {}, 'Animations'), el('div', { class: 'row' }, el('button', { class: 'small', onclick: () => Object.values(checks).forEach(c => c.checked = true) }, 'all'), el('button', { class: 'small', onclick: () => Object.values(checks).forEach(c => c.checked = false) }, 'none')), list,
+    el('div', { class: 'card' }, el('h3', {}, 'Export'), el('h4', {}, 'Animations'), el('input', { type: 'search', placeholder: L('Filter by name or tag…', '按名称或标签筛选…'), style: 'width:100%', oninput: (e) => { const q = e.target.value.toLowerCase(); list.querySelectorAll('.xrow').forEach(r => { r.hidden = !r.dataset.n.includes(q); }); } }), el('div', { class: 'row' }, el('button', { class: 'small', onclick: () => list.querySelectorAll('.xrow:not([hidden]) input').forEach(c => c.checked = true) }, 'all'), el('button', { class: 'small', onclick: () => Object.values(checks).forEach(c => c.checked = false) }, 'none')), list,
       el('h4', {}, 'Formats'), el('div', { class: 'row' }, ...fmts.map(f => el('label', {}, fchecks[f], f))),
       el('div', { class: 'form' }, ...field('Name', name), ...field('Preview scale', scale), ...field('Atlas padding', pad), ...field('Trim frames', trim), ...field('Character', ch)),
       el('p', { class: 'small muted' }, 'Cocos Creator 3.x: TexturePacker plist (format 2) + PNG → SpriteAtlas, plus .anim.json timing/pivot/events for examples/cocos-creator/DirectionalSpriteAnimator.ts. Phaser 3 / PixiJS: TexturePacker JSON-hash atlas. Godot / Unity: generic JSON.'),

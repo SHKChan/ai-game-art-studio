@@ -83,6 +83,7 @@ def main():
         assert last["reasons"] == ["silhouette:left"] and last["annotations"][0]["direction"] == "left", last
         assert last["annotations"][0]["note"] == "staff crosses the hat brim", last
         # approve the next one with the keyboard; 1-4 solo view and back
+        expect(pg.locator(".dirp canvas")).to_have_count(4)
         pg.keyboard.press("2")
         expect(pg.locator(".dirp canvas")).to_have_count(1)
         pg.keyboard.press("0")

@@ -1,13 +1,19 @@
 // Shell (P4): left navigation (5 sections + Agent activity + System), a sub-menu per section, top bar with project,
 // search (Ctrl+K) and service health dots. Every page keeps its own <section id="tab-…"> and render function.
 import { initI18n, setLang, LANGS, getLang, t } from './i18n.js';
-import { S, api, el, toast, guard, on, emit, fileUrl, badge, fixtureBadge, refreshProject, select } from './core.js';
+import { S, fill, L, api, el, toast, guard, on, emit, refreshProject, select, readFile, waitJob } from './core.js';
 import { renderAnimation, openAsset } from './anim.js';
 import { renderCharacter, renderProcedural, renderImport, renderGenerate, renderExport } from './studios.js';
 import { renderWizard } from './wizard.js';
-import { renderForge, openInForge } from './forge.js';
-import { openSpriteEditor } from './sprite.js';
-import { tagChips } from './packs.js';
+import { renderForge } from './forge.js';
+import { renderLibrary, renderStorage } from './library.js';
+import { renderRemix, renderProp3d } from './remix.js';
+import { renderFlow, renderQueue, renderProfiles } from './flow.js';
+import { renderEnvs, renderConnections, renderSettings } from './envs.js';
+import { renderEasy, renderEasy3d } from './easy.js';
+import { renderSkills } from './skills.js';
+import { renderLive, initPill } from './live.js';
+import { renderAgents } from './agents.js';
 import { renderInbox, renderReview } from './review.js';
 import { renderBoard } from './board.js';
 import { renderActivity, pollJobs } from './activity.js';
@@ -16,21 +22,29 @@ import { initPalette } from './palette.js';
 
 const SECTIONS = {
   inbox: [['inbox', 'Inbox']],
+  easy: [['easy', 'Draw'], ['easy3d', 'Picture to 3D'], ['live', 'Live dashboard']],
   characters: [['board', 'Board'], ['wizard', 'Motion Studio'], ['character', 'Character details'], ['animation', 'Animation editor']],
-  forge: [['forge', 'Pixel Forge'], ['procedural', 'Pixel documents']],
-  assets: [['library', 'Library'], ['import', 'Asset Import']],
+  forge: [['forge', 'Pixel Forge'], ['skills', 'Skill composer'], ['procedural', 'Pixel documents']],
+  remix: [['remix', 'Remix'], ['prop3d', '3D turnaround']],
+  assets: [['library', 'Library'], ['import', 'Asset Import'], ['storage', 'Trash & disk space']],
+  flow: [['flow', 'Overview'], ['queue', 'Queue & runs'], ['profiles', 'Profiles & rules'], ['agents', 'Agent access'], ['generate', 'Generation & workflows']],
   export: [['export', 'Export']],
   activity: [['activity', 'Agent activity']],
-  system: [['system', 'Health & settings'], ['generate', 'Generation & workflows']],
+  system: [['system', 'Health & settings'], ['envs', 'Environments'], ['connections', 'Connections'], ['settings', 'Settings']],
 };
 const ALIAS = { home: 'inbox' };
 const HIDDEN = { review: 'inbox' };          // tabs without a sub-menu entry, and the section they belong to
 const ctx = () => ({ show: showTab, projectForm, deleteProjectBox, loadProjects });
 const RENDER = { inbox: (r, o) => renderInbox(r, ctx(), o), review: (r, o) => renderReview(r, ctx(), o), board: (r, o) => renderBoard(r, ctx(), o),
-  wizard: renderWizard, forge: renderForge, library: renderLibrary, character: renderCharacter, animation: renderAnimation,
+  wizard: renderWizard, forge: renderForge, library: needs(renderLibrary), character: renderCharacter, animation: renderAnimation,
   procedural: renderProcedural, import: renderImport, generate: renderGenerate, export: renderExport,
+  easy: needs(renderEasy), easy3d: needs(renderEasy3d), live: renderLive, skills: needs(renderSkills), agents: renderAgents,
+  remix: needs(renderRemix), prop3d: needs(renderProp3d), storage: renderStorage, flow: renderFlow, queue: renderQueue, profiles: renderProfiles,
+  envs: renderEnvs, connections: renderConnections, settings: renderSettings,
   activity: (r) => renderActivity(r, ctx()), system: (r) => renderSystem(r, ctx()) };
 let current = 'inbox';
+const drawing = new Map();
+function needs(fn) { return (r, o) => { if (!S.project || S.creating) { fill(r, projectForm()); return; } return fn(r, o); }; }
 
 function sectionOf(tab) { return HIDDEN[tab] || Object.keys(SECTIONS).find(k => SECTIONS[k].some(([t]) => t === tab)) || 'inbox'; }
 
@@ -49,7 +63,13 @@ export function showTab(name, opts) {
   document.querySelectorAll('.tab').forEach(tb => tb.classList.toggle('active', tb.id === 'tab-' + name));
   if (location.hash.slice(1) !== name) history.pushState(null, '', '#' + name);
   document.getElementById('mainScroll').scrollTop = 0;
-  guard(() => RENDER[name](document.getElementById('tab-' + name), opts));
+  let root = document.getElementById('tab-' + name);
+  if (drawing.has(name)) {   // still being drawn: that run finishes into a detached node, else the page would show twice
+    const fresh = root.cloneNode(false); root.replaceWith(fresh); root = fresh;
+  }
+  const run = {};
+  drawing.set(name, run);
+  guard(async () => { try { await RENDER[name](root, opts); } finally { if (drawing.get(name) === run) drawing.delete(name); } });
 }
 window.studioShowTab = showTab;
 export const currentTab = () => current;
@@ -69,66 +89,6 @@ async function loadProjects(selectId) {
 async function loadProviders() {
   S.providers = await api('/api/providers');
   emit('providers', S.providers);
-}
-
-function renderLibrary(root) {
-  root.innerHTML = '';
-  if (!S.project || S.creating) { root.append(projectForm()); return; }
-  const d = S.data;
-  const typeSel = select(['all', 'animation', 'character_sprite', 'item', 'effect', 'icon', 'tileset', 'environment', 'ui', 'concept', 'other'], 'all');
-  if (S.libChar && !d.characters.some(c => c.id === S.libChar)) S.libChar = '';
-  const charSel = select([['', 'all characters'], ...d.characters.map(c => [c.id, c.name])], S.libChar || '');
-  const q = el('input', { placeholder: 'search…' });
-  const grid = el('div', { class: 'assets' });
-  const chipBox = el('div', {});
-  S.libTags = (S.libTags || []).filter(t => d.assets.some(a => (a.tags || []).includes(t)));
-  const drawChips = () => {
-    const c = {};
-    for (const a of d.assets) for (const t of a.tags || []) if (!['pack', 'procedural', 'pixel-art'].includes(t)) c[t] = (c[t] || 0) + 1;
-    chipBox.innerHTML = '';
-    chipBox.append(tagChips(Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), S.libTags,
-      (t) => { S.libTags = S.libTags.includes(t) ? S.libTags.filter(x => x !== t) : [...S.libTags, t]; drawChips(); draw(); }, 36));
-  };
-  const draw = () => {
-    grid.innerHTML = '';
-    // search words match name / id / tags; selected tag chips must all be present
-    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = d.assets.filter(a => (typeSel.value === 'all' || a.type === typeSel.value) && (!charSel.value || a.character_id === charSel.value)
-      && S.libTags.every(t => (a.tags || []).includes(t))
-      && words.every(w => (a.name + ' ' + a.id + ' ' + (a.tags || []).join(' ')).toLowerCase().includes(w)));
-    for (const a of list) {
-      const f = a.animation?.frames?.find(x => x.status !== 'rejected');
-      grid.append(el('div', { class: 'asset', title: (a.tags || []).join(' '), onclick: () => emit('open-asset', a.id) },
-        el('div', { class: 'thumb checker' }, f ? el('img', { src: fileUrl(a, f.file), alt: a.name, loading: 'lazy' }) : '—'),
-        el('div', { class: 'name', title: a.name }, a.name),
-        el('div', { class: 'row small' }, badge(a.type, ''), badge(a.art_style, ''), badge(a.status), fixtureBadge(a),
-          a.animation ? el('span', { class: 'muted' }, `${a.animation.frames.length}f ${a.animation.direction !== 'none' ? a.animation.direction : ''}`) : null,
-          a.procedural?.builder && a.ownership !== 'linked' ? el('button', { class: 'small', title: 'Redo in Pixel Forge', onclick: (e) => { e.stopPropagation(); openInForge(a); } }, '↻') : null,
-          a.animation ? el('button', { class: 'small asset-edit', title: 'Edit pixels', onclick: (e) => { e.stopPropagation(); guard(() => openSpriteEditor(a.id, { onClose: () => guard(refreshProject).then(() => renderLibrary(root)) })); } }, '✎') : null)));
-    }
-    if (!list.length) grid.append(el('p', { class: 'muted' }, 'No assets yet — use Procedural, Import or Generation.'));
-  };
-  typeSel.onchange = draw; charSel.onchange = () => { S.libChar = charSel.value; draw(); }; q.oninput = draw;
-  const imported = (c) => !Object.keys(c.masters || {}).length && d.assets.some(a => a.character_id === c.id && a.animation);
-  const chars = el('div', {}, ...d.characters.map(c => imported(c) ? el('div', { class: 'row' },
-    // pack / imported characters: the name filters the asset list to their animations
-    el('a', { href: '#', 'data-no-i18n': '', onclick: (e) => { e.preventDefault(); charSel.value = c.id; S.libChar = c.id; draw(); } }, c.name),
-    badge(c.direction_mode, ''), el('span', { class: 'muted small' }, `${d.assets.filter(a => a.character_id === c.id).length} animations imported`)) : el('div', { class: 'row' },
-    el('a', { href: '#', 'data-no-i18n': '', onclick: (e) => { e.preventDefault(); showTab('wizard', { cid: c.id, step: 1 }); } }, c.name),
-    el('a', { href: '#', class: 'small', onclick: (e) => { e.preventDefault(); S.character = c.id; showTab('character'); } }, 'details'),
-    badge(c.direction_mode, ''), badge(c.art_style, ''), el('span', { class: 'muted small' }, `${Object.keys(c.masters).length}/${c.directions.length} masters`))));
-  root.append(el('div', { class: 'grid cols2' },
-    el('div', { class: 'card' }, el('h3', { 'data-no-i18n': '' }, d.project.name), el('p', { class: 'muted small', 'data-no-i18n': '' }, `${d.project.game || ''} · ${d.project.default_style} · id ${d.project.id}`),
-      el('div', { class: 'row' }, el('label', {}, 'Prompt language', (() => { const s = select([['en', 'English'], ['zh-CN', '中文']], d.project.prompt_language || 'en');
-        s.onchange = () => guard(async () => { await api(`/api/projects/${S.project}/settings`, { body: { prompt_language: s.value } }); toast('Saved'); await refreshProject(); }); return s; })())),
-      el('h4', {}, 'Characters'), chars,
-      el('button', { onclick: () => showTab('wizard', { cid: null }) }, '+ Character'),
-      el('h4', {}, 'Samples'),
-      el('button', { onclick: () => guard(async () => { const r = await api(`/api/projects/${S.project}/knight-sample`, { body: {} }); toast(`Imported ${r.assets.length} knight animations`); await refreshProject(); renderLibrary(root); }) },
-        'Import knight sample'),
-      el('p', { class: 'small muted' }, 'Project settings and deleting the project: System & settings.')),
-    el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', {}, 'Assets'), typeSel, charSel, q), chipBox, grid)));
-  drawChips(); draw();
 }
 
 // Delete = move to <workspace>/_trash/ (recoverable). Typing the name confirms, so one stray click cannot delete.
@@ -193,6 +153,8 @@ async function boot() {
   document.getElementById('projectSelect').onchange = async (e) => { S.project = e.target.value; S.asset = null; await refreshProject(); showTab(current === 'review' ? 'inbox' : current); emit('jobs'); };
   document.getElementById('newProjectBtn').onclick = newProject;
   initTheme();
+  initDrop();
+  initPill();
   initPalette({ show: showTab, sections: SECTIONS });
   S.templates = await api('/api/templates');
   await Promise.all([loadProviders(), loadProjects()]);
@@ -200,9 +162,34 @@ async function boot() {
   showTab(start && RENDER[start] && start !== 'review' ? start : 'inbox');
   pollJobs();
   loadHealth();
-  setInterval(loadProviders, 15000);
+  setInterval(() => { if (!document.hidden) loadProviders().catch(() => {}); }, 15000);
   setInterval(loadHealth, 60000);
 }
-on('project', () => { if (current === 'library') renderLibrary(document.getElementById('tab-library')); });
+on('health', () => loadHealth());
+on('reload-providers', () => guard(loadProviders));
+// project names in the top bar carry the asset count: keep it right after every change
+on('project', (d) => { const o = [...document.getElementById('projectSelect').options].find(x => x.value === S.project); if (o && d) o.textContent = `${d.project.name} (${d.assets.length})`; });
+
+// Drop files anywhere to import them (the import page and drop zones keep their own handling).
+function initDrop() {
+  let depth = 0;
+  const veil = el('div', { class: 'dropveil', hidden: true }, el('b', {}, L('Drop to add to the library', '松开即可加入资源库')));
+  document.body.append(veil);
+  const mine = (e) => e.dataTransfer?.types.includes('Files') && S.project && !document.querySelector('dialog[open], .sed') && !['import', 'wizard', 'prop3d', 'character', 'easy3d'].includes(current);
+  addEventListener('dragenter', e => { if (mine(e)) { depth++; veil.hidden = false; } });
+  addEventListener('dragleave', e => { if (!veil.hidden && --depth <= 0) { depth = 0; veil.hidden = true; } });
+  addEventListener('dragover', e => { if (mine(e)) e.preventDefault(); });
+  addEventListener('drop', e => { if (veil.hidden) return; e.preventDefault(); depth = 0; veil.hidden = true; guard(() => quickImport([...e.dataTransfer.files])); });
+}
+async function quickImport(files) {
+  let n = 0;
+  for (const f of files) {
+    toast(L(`Importing ${f.name}…`, `正在导入 ${f.name}…`));
+    const job = await api(`/api/projects/${S.project}/import`, { body: { files: [{ name: f.name, data: await readFile(f) }], mode: S.data.project.default_style, slicing: { method: 'single' } } });
+    const j = await waitJob(job); if (j?.status === 'succeeded') { n++; S.lastImport = j.result.asset_id; }
+  }
+  await refreshProject();
+  if (n) { toast(L(`${n} imported. For sprite sheets, use Asset Import to cut them into frames.`, `已导入 ${n} 个。精灵表请到「素材导入」里切帧。`)); showTab('library', n === 1 ? { select: S.lastImport } : {}); }
+}
 boot().catch(e => toast(e.message, true));
 export { openAsset };

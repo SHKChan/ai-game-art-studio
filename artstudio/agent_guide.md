@@ -1,7 +1,8 @@
 # AI Game Art Studio — agent guide
 
 Local-first 2D game art studio. You (the agent) do the work through these tools; a person only **looks**: they
-approve / rework review gates, accept generated assets and manage asset sources in the studio UI. Never pretend to be
+approve / rework review gates, accept generated assets and manage asset sources in the studio UI (unless they hand that over, see
+`agent_rights`). Never pretend to be
 that person.
 
 ## start
@@ -71,10 +72,45 @@ Motion Studio: 2D action frames from a reference picture, generated as ONE sheet
 
 1. `motion_create` with `image` (locked as the reference at once) or `description` (queues reference candidates; the
    person picks one in the UI — check `motion_status.reference_locked`).
-2. `motion_plan core=true` (walk, attack, hit) or `add=[{"preset":"cast"}]`; `motion_prompts` (template, or codex).
-3. `motion_generate_action` (budgeted job; provider codex | comfyui). `motion_rerun_action` for one action again.
+2. `motion_plan core=true` (walk, attack, hit) or `add=[{"preset":"cast"}]`; `motion_prompts` (template, codex, or `method=auto`).
+3. `motion_generate_action` (budgeted job; leave `provider` out: the person chose a generator per stage, see `flow_status`). `motion_rerun_action` for one action again.
 4. Results are animation assets; `submit_for_review` them, or let the person check them in the UI.
    `mock` output is a labelled TEST FIXTURE — never call it art.
+
+## remix
+
+New assets out of existing ones — cheaper and more consistent than generating again. Works on linked assets too.
+
+1. `remix_ops` lists the steps, their parameters and ready-made looks (fire, ice, rare, epic, disabled …).
+2. `remix_preview` (asset, preset and/or chain) returns the picture, saves nothing. `remix_create` saves a new asset;
+   `replace=true` changes the asset itself and keeps the old state as a version.
+3. `remix_ai` redraws up to 16 frames from one instruction (budgeted job); frames keep place, size and timing.
+4. `forge_variants` gives random valid settings of a Pixel Forge builder for ideas.
+
+A job with status `held` waits for the person's go in AI flow → Queue. Tell them and wait; you cannot release it.
+`daily_limit` errors are the person's limit: do not work around them with another generator.
+
+## skill
+
+New skills out of basic ones. `skill_recipes` lists recipes, combos and effect builders.
+
+1. `skill_preview` recipe=strike_spread a=lightning_strike b=lava_burn → picture: lightning hits, the ground turns to lava.
+   `a` / `b`: a builder id, an asset id (also a skill made before) or `{"builder","params"}`. `look_a` / `look_b` recolour them.
+2. Look at the frames, tune `options`, then `skill_create`. The hit frame is stored as an event for the game.
+3. `skill_change` later: `options` (rebuild), `clips=[{"id":"b","start":200,"scale":1.5}]` (single clips) or a whole `spec`.
+
+## draw
+
+- `draw` text=… (Chinese or English), kind, style → 1–4 pictures; all settings are chosen for the model. `wait=300` returns the images.
+  `base=<picture>` + `change` alters an earlier one. `draw_keep` cuts it out, sizes it and saves an asset (or `as=character`).
+- `prop_3d` picture=… → 3D model + sprites from all sides. `live_status picture=true` shows a running drawing.
+
+## everything else
+
+Every action of the pages has a tool: assets (`asset_frames`, `asset_pixels`, `asset_import`, `asset_export` …), characters, jobs, AI flow,
+settings, environments, workflows. Search with `studio_tools query="…"`; if your client shows only some tools, run the others with
+`studio_call`. Tools that need a permission say so; `agent_rights` shows what is allowed. Refused → tell the person which switch
+(AI flow → Agent access), do not look for a way around it.
 
 ## review
 
@@ -94,6 +130,8 @@ Motion Studio: 2D action frames from a reference picture, generated as ONE sheet
   `asset_get`, `asset_preview`, `asset_tag`.
 - `source_list` lists mounted sources; `asset_link` adds source items to a project without copying frames;
   `asset_fork` makes an editable owned copy of a linked asset.
+- `library_batch` changes many assets at once (tags, names, type, collections, copies); `library_collections` groups them.
+- `env_status`: is ComfyUI / TripoSR installed and running. Only the person installs or starts them.
 
 ## rules
 

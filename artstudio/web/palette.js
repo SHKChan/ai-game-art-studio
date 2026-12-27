@@ -1,5 +1,5 @@
 // Ctrl+K: jump to any page, character, asset, review item or command.
-import { S, el, emit } from './core.js';
+import { S, L, el, api, toast, guard } from './core.js';
 import { t } from './i18n.js';
 import { Q, copy, op } from './review.js';
 
@@ -11,9 +11,12 @@ export function initPalette({ show, sections }) {
     ...Object.values(sections).flat().map(([tab, label]) => ({ l: t(label), k: t('Page'), go: () => show(tab) })),
     ...Q.items.map(x => ({ l: x.kind === 'char3d' ? `${x.name} · ${x.gate}` : `${x.items?.length || 1} × ${x.note || ''}`, k: t('Review'), go: () => show('review', { key: x.key }) })),
     ...(S.data?.characters || []).map(c => ({ l: c.name, k: t('Character'), go: () => show('wizard', { cid: c.id, step: 1 }) })),
-    ...(S.data?.assets || []).map(a => ({ l: a.name, k: `${t('Asset')} · ${(a.tags || []).slice(0, 4).join(' ')}`, go: () => emit('open-asset', a.id) })),
+    ...(S.data?.assets || []).map(a => ({ l: a.name, k: `${t('Asset')} · ${(a.tags || []).slice(0, 4).join(' ')}`, go: () => show('library', { select: a.id }) })),
+    ...(S.data?.assets || []).filter(() => input.value.length > 1).map(a => ({ l: L('Remix: ', '改造：') + a.name, k: L('Command', '命令'), go: () => show('remix', { assets: [a.id] }) })),
     { l: t('New project'), k: t('Command'), go: () => { S.creating = true; show('inbox'); } },
     { l: t('Copy the sentence for an agent'), k: t('Command'), go: async () => { const m = await op('mcp_status').catch(() => null); if (m) copy(m.say); } },
+    { l: L('Pause the job queue', '暂停任务队列'), k: t('Command'), go: () => guard(async () => { await api('/api/queue/pause', { body: {} }); toast(L('Queue paused', '队列已暂停')); }) },
+    { l: L('Resume the job queue', '继续任务队列'), k: t('Command'), go: () => guard(async () => { await api('/api/queue/resume', { body: {} }); toast(L('Queue running', '队列已继续')); }) },
     { l: t('Check services'), k: t('Command'), go: () => show('system') },
   ];
   const draw = () => {

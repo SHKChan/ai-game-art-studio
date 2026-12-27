@@ -1,5 +1,5 @@
 """Minimal RFC 6455 WebSocket client (stdlib only) for ComfyUI's /ws progress stream.
-Supports text frames, ping/pong, close, fragmented messages; binary frames (previews) are skipped."""
+Supports text frames, ping/pong, close, fragmented messages; binary frames (preview pictures) go to `on_binary`."""
 from __future__ import annotations
 
 import base64
@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 
 
 class WebSocketError(OSError):
+    on_binary = None        # callable(bytes)
+
     pass
 
 
@@ -108,7 +110,9 @@ class WebSocket:
             if fin:
                 if op0 == 0x1:
                     return b"".join(parts).decode("utf-8", errors="replace")
-                parts, op0 = [], None  # binary preview frame: ignore
+                if op0 == 0x2 and self.on_binary:
+                    self.on_binary(b"".join(parts))
+                parts, op0 = [], None
 
     def recv_json(self):
         m = self.recv()

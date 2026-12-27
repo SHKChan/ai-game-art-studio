@@ -125,6 +125,17 @@ def main():
                  [{"node": "7", "kind": "video"}], [{"node": "1", "input": "ckpt_name", "param": "video_checkpoint"}],
                  "Motion from a single keyframe. Output is an animated WebP; import it in the Import Studio for frame extraction.",
                  "Experimental: video models drift identity; use for effects/secondary motion, review frame by frame."))
+    # the same two basics with one LoRA between checkpoint and sampler (e.g. a pixel-art LoRA)
+    lora_in = {"lora": {"type": "model", "required": True, "model_folder": "loras", "description": "LoRA file on your server; it must fit the checkpoint's family"},
+               "lora_strength": {"type": "float", "required": False, "minimum": -2, "maximum": 2}}
+    lora_map = {"lora": [{"node": "20", "input": "lora_name"}], "lora_strength": [{"node": "20", "input": "strength_model"}, {"node": "20", "input": "strength_clip"}]}
+    for base in t[:2]:
+        w = json.loads(json.dumps(base["workflow"]))
+        w["20"] = {"class_type": "LoraLoader", "inputs": {"model": ["4", 0], "clip": ["4", 1], "lora_name": "SET_LORA_PARAMETER", "strength_model": 0.9, "strength_clip": 0.9}}
+        w["3"]["inputs"]["model"] = ["20", 0]
+        w["6"]["inputs"]["clip"] = w["7"]["inputs"]["clip"] = ["20", 1]
+        t.append(tpl(base["id"] + "-lora", base["name"].split(" (")[0] + " + LoRA", base["category"], w, {**base["inputs"], **lora_in}, {**base["mappings"], **lora_map},
+                     base["outputs"], [*base["required_models"], {"node": "20", "input": "lora_name", "param": "lora"}], base["description"] + " Adds one LoRA, for example a pixel-art style."))
     wf6 = {"1": {"class_type": "LoadImage", "inputs": {"image": "input.png"}},
            "2": {"class_type": "InspyrenetRembg", "inputs": {"image": ["1", 0], "torchscript_jit": "default"}},
            "3": {"class_type": "SaveImage", "inputs": {"images": ["2", 0], "filename_prefix": "artstudio_rembg"}}}
